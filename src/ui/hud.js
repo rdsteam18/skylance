@@ -1,0 +1,305 @@
+import { icon, portrait } from './icons.js'
+import { TacticalMap } from './map.js'
+import { kits, ALL_EMOTES } from '../core/game.js'
+import { ground } from '../world/terrain.js'
+import { touch } from '../core/input.js'
+import { V, clamp, PI, sin, cos, distance } from '../core/kit.js'
+const $ = (id) => document.getElementById(id)
+const button = (key, symbol, label, cap = '') =>
+  `<button data-key="${key}" title="${label}" aria-label="${label}">${symbol ? icon(symbol) : ''}${cap ? '<kbd>' + cap + '</kbd>' : ''}<span>${label}</span></button>`
+const close = '<button class="close" aria-label="Close">' + icon('close') + '</button>'
+const range = (name, label, min, max, step) =>
+  `<label>${label}<output data-for="${name}"></output><input type="range" aria-label="${label}" data-setting="${name}" min="${min}" max="${max}" step="${step}"></label>`
+const check = (name, label) =>
+  `<label class="toggle">${label}<input type="checkbox" data-setting="${name}"></label>`
+const lighting = range('sun', 'Sun elevation', 5, 78, 1) + range('rain', 'Rain & wetness', 0, 1, 0.01)
+export function layout() {
+  document.body.classList.toggle('touch', touch)
+  $('ui').innerHTML = `
+ <div id="hud">
+  <div id="identity"><div class="crest"><div>${icon('hunter')}</div></div>
+   <div class="stats"><div class="name">Kestrel <strong id="level">LV. 01</strong><span id="hptext"></span></div>
+   <div class="bar"><i id="hp"></i></div><div class="bar thin"><i id="energy"></i></div><button id="food" data-key="KeyE" title="Eat Food (+35 HP)"><kbd>E</kbd><span>🍖 2</span></button></div>
+  </div>
+  <section id="quest">
+   <div class="eyebrow">${icon('gem')} <span id="questkind">MAIN QUEST</span> <div id="steps"></div></div>
+   <h2>Operation: Iron Rail</h2><div id="objective"></div>
+  </section>
+  <canvas id="compass" width="840" height="116"></canvas>
+  <button id="radar" aria-label="Tactical map" data-key="KeyM"><canvas id="minimap"></canvas><kbd>M</kbd></button>
+  <div id="location">${icon('pin')}<span id="region"></span></div>
+  <div id="karma" hidden aria-label="Wanted Alert Level"></div>
+  <div id="bubble" hidden></div>
+  <div id="guide">${icon('gem')}<span></span></div>
+  <div id="boss" hidden><small id="enemy"></small><div class="bar"><i id="health"></i></div><div class="bar thin"><i id="stagger"></i></div><b id="warning"></b></div>
+  <button id="prompt" data-key="KeyF" hidden><kbd>F</kbd><b></b></button>
+  <div id="dialog">${portrait}<div><strong>Pip</strong><p id="tip"></p></div><span>◆</span></div>
+  <div id="shortcuts">${button('KeyM', '', 'Map', 'M')}${button('KeyC', '', 'Drone', 'C')}${button('KeyP', '', 'Photo', 'P')}${button('Escape', 'settings', 'Settings')}</div>
+  <div id="skills">
+   ${button('KeyR', 'dodge', 'Dodge', 'R')}${button('KeyQ', 'shield', 'Parry', 'Q')}${button('Attack', 'sword', 'Attack', 'LMB')}
+  </div>
+  <button id="kit" data-key="KeyI">${icon('pack')}<span></span><kbd>I</kbd></button>
+  <div id="speed" hidden><strong></strong> km/h <b></b></div>
+  <div id="mobile">
+   <div class="leftRide">${button('KeyA', 'left', 'Left')}${button('KeyD', 'right', 'Right')}</div>
+   <div class="rightRide">${button('Attack', 'sword', 'Lance')}${button('KeyS', '', 'Reverse')}${button('KeyF', 'interact', 'Exit')}${button('Space', '', 'Brake')}${button('KeyW', 'jump', 'Gas')}</div>
+   <div class="foot">${button('KeyF', 'interact', 'Interact')}${button('KeyQ', 'shield', 'Parry')}${button('KeyR', 'dodge', 'Dodge')}${button('Space', 'jump', 'Jump')}${button('Attack', 'sword', 'Attack')}</div>
+   <div class="tools">${button('KeyC', 'drone', 'Drone')}${button('KeyP', 'camera', 'Photo')}${button('KeyI', 'pack', 'Gear')}${button('Escape', 'settings', 'Settings')}</div>
+  </div>
+ </div>
+ <div id="stick" hidden><div></div></div>
+ <div id="underwater" hidden></div>
+ <div id="fly" hidden>DRONE &nbsp; / &nbsp; <span>WASD move &nbsp;·&nbsp; E / Q altitude &nbsp;·&nbsp; Z / X roll &nbsp;·&nbsp; C return</span><b></b></div>
+ <div id="flypad" hidden>${button('KeyE', 'jump', 'Up')}${button('KeyQ', '', 'Down')}${button('KeyC', 'close', 'Return')}</div>
+ <div id="modal" hidden>
+  <div id="map" hidden><div id="mapArea"><canvas id="fullmap"></canvas><div class="mapTitle"><small>SKYLANCE &nbsp; / &nbsp; FRONTIER</small><h1>Tactical map</h1></div></div><aside>${close}<h2>Map legend</h2><div id="legend"></div><p>Click to set a waypoint. Drag to pan. Scroll to zoom.</p><button id="clear">Clear waypoint</button><button id="center">Recenter</button></aside></div>
+  <section class="panel" id="gear" hidden>${close}<small>PIP’S PORTAL</small><h1>Inventoria</h1><p id="inventory"></p><div id="presets"></div><button id="emotesOpen">Emote wheel</button></section>
+  <section class="panel" id="emotes" hidden>${close}<small>HUNTER</small><h1>Emotes</h1><div id="emotelist"></div></section>
+  <section class="panel" id="settings" hidden>${close}<small>SKYLANCE &nbsp; / &nbsp; PAUSED</small><h1>Field settings</h1>
+  <button class="primary" id="continue">Continue</button>
+  <h3>Graphics</h3><label>Quality<select data-setting="quality"><option value="-1">Auto</option><option value="0">Potato</option><option value="1">Low</option><option value="2">Medium</option><option value="3">Ultra</option></select></label>
+  <label>Weather<select data-setting="weather"><option value="auto">Auto Cycle</option><option value="clear">Clear Golden Hour</option><option value="overcast">Overcast</option><option value="storm">Rainstorm + Lightning</option><option value="dusk">Foggy Dusk</option></select></label>
+  <div id="profile"></div>${lighting}${check('post', 'Post-processing')}${check('bloom', 'HDR bloom')}${check('ao', 'Ambient occlusion')}${check('blur', 'Motion blur')}
+  <h3>Sound</h3>${range('volume', 'Volume', 0, 1, 0.01)}${check('mute', 'Mute')}
+  <h3>Controls</h3><p>WASD move · Shift sprint · Space jump or drift · Drag orbit · Scroll zoom · Click strike · Q parry · R dodge · F interact or dismount · M map · C drone · P photo · B emotes · I gear · [ developer tools</p>
+  <button id="debug">Developer tools</button><button id="reset">Reset progress</button></section>
+ </div>
+ <section id="photo" class="panel" hidden>${close}<small>SKYLANCE &nbsp; / &nbsp; PAUSED</small><h1>Photo mode</h1>${lighting}${range('fov', 'Field of view', 28, 92, 1)}
+ <p>Drag to look · WASD move · E / Q altitude · Z / X roll · Scroll zoom · P exit</p><button id="hideUI">Hide HUD &nbsp; [H]</button><p>Press H or tap the scene to restore.</p></section>`
+}
+export function hud(game, quality, debug) {
+  const map = new TacticalMap(game),
+    settings = game.settings
+  let last = 0,
+    lastPanel = '',
+    lastView = '',
+    reset = 0
+  for (let b of document.querySelectorAll('.close,#continue')) b.onclick = () => game.action('Escape')
+  $('hideUI').onclick = () => (game.clean = true)
+  $('game').addEventListener('pointerup', () => {
+    if (game.clean) game.clean = false
+  })
+  $('debug').onclick = () => {
+    game.menu('')
+    debug.show()
+  }
+  $('emotesOpen').onclick = () => game.menu('emotes')
+  $('reset').onclick = () => {
+    if (performance.now() < reset) game.reset()
+    else {
+      reset = performance.now() + 3000
+      $('reset').textContent = 'Confirm reset?'
+      setTimeout(() => ($('reset').textContent = 'Reset progress'), 3000)
+    }
+  }
+  function bind() {
+    for (let el of document.querySelectorAll('[data-setting]')) {
+      const k = el.dataset.setting,
+        v = settings[k]
+      if (['post','bloom','ao','blur'].includes(k)){
+        el.disabled=game.graphics?.tier<2
+        el.parentElement.style.opacity=el.disabled?.44:1
+      }
+      if (el.type === 'checkbox') el.checked = v
+      else el.value = v
+      const label = el.parentNode.querySelector('output')
+      if (label)
+        label.textContent = k === 'sun' || k === 'fov' ? Math.round(v) + '°' : Math.round(v * 100) + '%'
+      el.oninput = () => {
+        if (k === 'weather') {
+          settings.weather = el.value
+          game.weather?.setMode?.(el.value)
+          settings._weatherLock = el.value !== 'auto'
+        } else {
+          settings[k] = el.type === 'checkbox' ? el.checked : +el.value
+          if (k === 'rain' || k === 'sun') settings._weatherLock = false
+        }
+        game.sound.muted = settings.mute
+        game.sound.volume = settings.volume
+        if (k === 'quality') quality()
+        bind()
+        game.save()
+      }
+    }
+  }
+  bind()
+  kits.forEach((label, j) => {
+    const b = document.createElement('button')
+    b.innerHTML = icon(['sword', 'horse', 'dodge'][j]) + label
+    b.onclick = () => {
+      game.a.kit = j
+      game.menu('')
+      game.say(label + ' equipped.')
+      game.save()
+    }
+    $('presets').append(b)
+  })
+  for (let [id, name] of ALL_EMOTES) {
+    const b = document.createElement('button')
+    b.textContent = name
+    b.onclick = () => {
+      game.a.emote = id
+      game.a.emoteTime = ['SIT_REST', 'ARMS_CROSSED', 'MEDITATE'].includes(id) ? 999 : 3.2
+      game.menu('')
+    }
+    $('emotelist').append(b)
+  }
+  function compass() {
+    const c = $('compass').getContext('2d'),
+      yaw = game.cam.yaw,
+      labels = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+    c.clearRect(0, 0, 840, 116)
+    c.save()
+    c.translate(420, 0)
+    c.scale(2, 2)
+    c.fillStyle = 'white'
+    c.textAlign = 'center'
+    c.shadowColor = '#20212a'
+    c.shadowBlur = 5
+    for (let j = -10; j <= 10; j++) {
+      let tick = Math.round((yaw * 24) / PI) + j,
+        dx = ((tick * PI) / 24 - yaw) * 169
+      if (tick % 6 === 0) {
+        c.font = 'bold 15px Inter, sans-serif'
+        c.fillText(labels[(tick / 6 + 80) % 8], dx, 23)
+      } else c.fillRect(dx, 16, 1.5, tick % 3 === 0 ? 11 : 5)
+    }
+    c.fillStyle = '#fff'
+    c.beginPath()
+    c.moveTo(-4, 32)
+    c.lineTo(4, 32)
+    c.lineTo(0, 38)
+    c.fill()
+    const p = game.waypoint || game.goal
+    if (p) {
+      let d = Math.atan2(p.x - game.pos.x, game.pos.z - p.z) - yaw
+      c.fillStyle = game.waypoint ? '#35fff3' : '#ffcf57'
+      c.translate(clamp(Math.atan2(sin(d), cos(d)) * 169, -178, 178), 44)
+      c.rotate(PI / 4)
+      c.fillRect(-4, -4, 8, 8)
+    }
+    c.restore()
+  }
+  return (now, profile) => {
+    const { panel, view, a, foe, cam } = game
+    const change = lastPanel !== panel || lastView !== view
+    $('ui').classList.toggle('clean', !!game.clean)
+    $('hud').hidden = !!panel || view === 'photo'
+    $('modal').hidden = !panel
+    $('photo').hidden = view !== 'photo' || !!panel
+    $('fly').hidden = view !== 'drone' || !!panel
+    $('flypad').hidden = !touch || view === 'play' || !!panel
+    if (change) {
+      for (let p of $('modal').children) p.hidden = p.id !== panel
+      $('inventory').textContent =
+        game.shards + ' shards  ·  ' + game.core + ' core  ·  ' + a.souls + ' Vorpal Souls'
+      Array.from($('presets').children).forEach((b, j) => b.classList.toggle('selected', a.kit === j))
+      lastPanel = panel
+      lastView = view
+      bind()
+    }
+    if (panel === 'map') {
+      map.paint(true)
+      return
+    }
+    if (panel === 'settings') $('profile').textContent = profile
+    if (panel) return
+    if (view === 'photo') {
+      bind()
+      return
+    }
+    const mark = game.waypoint || game.goal,
+      g = $('guide')
+    g.hidden = true
+    if (mark && distance(game.pos, mark) > 4 && view === 'play' && !foe) {
+      const v = mark.clone()
+      v.y = Math.max(ground(v.x, v.z) + 3.6, game.pos.y + 2.85)
+      const d = distance(mark, game.pos)
+      v.y += d * 0.084
+      v.project(cam.camera)
+      if (v.z < 1 && Math.abs(v.x) < 0.96) {
+        g.hidden = false
+        g.style.left = (v.x + 1) * 50 + '%'
+        g.style.top = clamp((1 - v.y) * 50, 16, 70) + '%'
+        g.querySelector('span').textContent = Math.round(d) + ' m'
+        g.classList.toggle('custom', !!game.waypoint)
+      }
+    }
+    if (now - last < 54 && !change) return
+    last = now
+    compass()
+    map.paint()
+    $('hptext').textContent = game.hp + ' / ' + game.maxHp
+    $('level').textContent = 'LV. 0' + (1 + a.souls)
+    $('hp').style.width = (game.hp / game.maxHp) * 100 + '%'
+    $('energy').style.width = game.stamina + '%'
+    $('region').textContent = game.region
+    $('tip').textContent = game.dialogue
+    $('objective').textContent = game.objective
+    $('questkind').textContent = game.race
+      ? 'SIDE ACTIVITY'
+      : game.step === 4
+        ? 'COMPLETED'
+        : 'MAIN QUEST'
+    if ($('steps').dataset.n !== String(game.step)) {
+      $('steps').innerHTML = Array.from(
+        { length: 4 },
+        (_, i) => '<i class="' + (i <= game.step ? 'on' : '') + '"></i>',
+      ).join('')
+      $('steps').dataset.n = game.step
+    }
+    $('prompt').hidden = !game.hint || view !== 'play'
+    $('prompt').querySelector('b').textContent = game.hint
+    $('kit').querySelector('span').textContent = kits[a.kit]
+    $('skills').hidden = !!game.ride && !(a.mount === 'horse' && a.kit === 1)
+    $('speed').hidden = !a.mount
+    $('speed').querySelector('strong').textContent = Math.round(Math.abs(a.speed) * 3.6)
+    $('speed').querySelector('b').textContent = ['car', 'bike'].includes(a.mount)
+      ? 'G' + (1 + Math.floor(Math.abs(a.speed) / 7))
+      : a.mount || ''
+    $('boss').hidden = !foe
+    if (foe) {
+      $('enemy').textContent = foe.elite ? 'ASHEN RONIN' : 'TOMBGUARD COLOSSUS'
+      $('health').style.width = (foe.hp / foe.max) * 100 + '%'
+      $('stagger').style.width = foe.stagger + '%'
+      $('warning').textContent =
+        foe.phase === 'wind'
+          ? foe.timer < 0.56
+            ? 'PARRY NOW'
+            : 'INCOMING SLASH'
+          : foe.phase === 'stagger'
+            ? 'STAGGERED'
+            : ''
+    }
+    document.body.classList.toggle('riding', !!game.ride)
+    document.body.classList.toggle('flying', view === 'drone')
+    document.body.classList.toggle('lancer', a.mount === 'horse' && a.kit === 1)
+    $('fly').querySelector('b').textContent = '  ' + Math.round(cam.free.y) + ' m'
+    const foodBtn = $('food')
+    if (foodBtn && game.loot) {
+      foodBtn.querySelector('span').textContent = '🍖 ' + game.loot.foodCount
+    }
+    const uw = $('underwater')
+    if (uw) uw.hidden = cam.camera.position.y >= -1.65
+    // PK / Wanted Alert Stars (1 to 5)
+    const karmaEl = $('karma')
+    if (karmaEl) {
+      karmaEl.hidden = !game.karma
+      if (game.karma > 0) karmaEl.textContent = '★'.repeat(game.karma) + '☆'.repeat(5 - game.karma)
+    }
+    // Floating world-space speech bubble for nearest speaking NPC
+    const bub = $('bubble')
+    if (bub) {
+      const speaker = game.crowd.find((c) => c.alive && c.speechTime > 0 && distance(c.root.position, game.pos) < 28)
+      if (speaker && view === 'play' && !panel) {
+        const p = V().copy(speaker.root.position).add(V(0, 2.25, 0)).project(cam.camera)
+        if (p.z < 1 && p.z > -1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1) {
+          bub.textContent = speaker.speech
+          bub.style.left = (p.x * 0.5 + 0.5) * innerWidth + 'px'
+          bub.style.top = (-p.y * 0.5 + 0.5) * innerHeight + 'px'
+          bub.hidden = false
+        } else bub.hidden = true
+      } else bub.hidden = true
+    }
+  }
+}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#16232a">
+  <link rel="icon" href="data:,">
+  <title>Iron Rail · Firstia</title>
+</head>
+<body>
+  <canvas id="game" aria-label="Iron Rail third-person exploration"></canvas>
+  <section id="hud">
+    <header>
+      <div class="title">
+        <svg viewBox="0 0 60 60" aria-hidden="true"><path fill="currentColor" d="M1 7 25 17 30 30 35 17 59 7 49 22 39 26 51 24 38 38 34 38 30 55 26 38 22 38 9 24 21 26 11 22Z"/><path fill="currentColor" d="m30 4 5 7-5 10-5-10z"/></svg>
+        <span>IRON RAIL<small id="location">Firstia Outpost</small></span>
+      </div>
+      <div id="compass"><canvas id="heading" width="640" height="98"></canvas></div>
+      <nav>
+        <button data-act="drone" title="Inspection camera (C)" aria-label="Inspection camera">
+          <svg viewBox="0 0 24 24"><path d="M8 4 1 12l7 8 4-6 4 6 7-8-7-8-4 6z"/><circle cx="12" cy="12" r="2"/></svg><kbd>C</kbd>
+        </button>
+        <button data-act="debug" title="Developer tools ([)" aria-label="Developer tools">
+          <svg viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="11" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg><kbd>[</kbd>
+        </button>
+      </nav>
+    </header>
+    <div id="status">
+      <div class="mode"><i></i><b id="mode">ON FOOT</b><span id="speed">0 km/h</span></div>
+      <div id="hint">Approach the horse beneath the flags.</div>
+    </div>
+    <div id="prompt" hidden><kbd>F</kbd><span></span></div>
+    <div id="keys"></div>
+    <div id="mobile">
+      <button data-act="interact" id="interact">Interact</button>
+      <button data-act="attack" id="action">Attack</button>
+      <button data-act="jump" data-hold="Space" id="jump">Jump</button>
+    </div>
+    <div id="stick" hidden><i></i></div>
+  </section>
+  <section id="loader">
+    <div>
+      <small>FIRSTIA &nbsp; / &nbsp; MILESTONE 01</small>
+      <h1>IRON RAIL</h1>
+      <progress max="1" value=".1"></progress>
+      <p id="loading">Starting renderer</p>
+      <button id="retry" hidden>Retry with WebGL2</button>
+    </div>
+  </section>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
