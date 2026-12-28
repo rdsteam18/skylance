@@ -108,6 +108,7 @@ export function ground(x, z) {
   h = lerp(h, 1.5, rectBlend(x, z, -72, -135, 30, 28, 20))
   h = lerp(h, 1.5, rectBlend(x, z, -96, -210, 18, 18, 18))
   h = lerp(h, 1.5, rectBlend(x, z, -85, -305, 26, 26, 18))
+  h = lerp(h, 1.5, rectBlend(x, z, -85, -268, 10, 18, 12))
   return h
 }
 export function floorAt(x, z) {

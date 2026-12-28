@@ -10,7 +10,7 @@ const types = {
   car: ['Garage', 2],
   train: ['Train station', 4],
   flag: ['Side activities', 6],
-  sword: ['Boss arena', 3],
+  sword: ['Boss arena', 4],
   home: ['Village / Camp', 3],
 }
 const gold = '#ffd568',

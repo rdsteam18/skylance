@@ -5,7 +5,7 @@ export const spawn = V(0, 0, 88),
   garage = V(0, 0, -62),
   ramp = V(1.5, 0, -204),
   arena = V(-27, 0, -366)
-export const bounds = { left: -620, right: 260, top: -480, bottom: 210 }
+export const bounds = { left: -620, right: 252, top: -480, bottom: 210 }
 export const coast = (z) =>
   124 + sin(z * 0.032) * 13 + cos(z * 0.068) * 7 - 90 * Math.exp(-(((z + 279) / 32) ** 2))
 export const road = (z) =>
