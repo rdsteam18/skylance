@@ -291,6 +291,21 @@ export class Game {
     location.reload()
   }
   teleport(name) {
+    if (name === 'Castle Gatehouse') {
+      this.panel = ''
+      this.view = 'play'
+      this.ride = null
+      this.boarding = null
+      const cx = this.castle?.origin?.x ?? -220
+      const cz = (this.castle?.origin?.z ?? -220) + 74
+      const dest = V(cx, floorAt(cx, cz) + 0.35, cz)
+      this.state.relocate(dest)
+      this.pos.copy(dest)
+      this.yaw = this.input.yaw = 0
+      this.cam.snap = true
+      this.say('Castle Stage 1: Walk across the drawbridge into the courtyard & Throne Hall!', 4.5)
+      return
+    }
     if (name === 'Your House (Village)') {
       this.panel = ''
       this.view = 'play'
@@ -820,6 +835,8 @@ export class Game {
         this.nextGate()
       }
     }
+    this.westVillage?.collide?.(pos)
+    this.castle?.collide?.(pos)
     this.nearDoor = this.houses?.map((h) => h.door).find((d) => distance(d.worldPos, pos) < 3.4) || null
     this.nearChest = this.loot?.chests.find((c) => !c.opened && distance(c.pos, pos) < 2.8) || null
     this.nearMerchant = this.worldFX && distance(this.worldFX.merchantPos, pos) < 3.6

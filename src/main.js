@@ -30,6 +30,7 @@ import { buildRegionalVillages } from './world/VillageArchitect.js'
 import { PassengerTrainSystem } from './entities/PassengerTrainSystem.js'
 import { buildHeroTrees } from './world/TreeGenerator.js'
 import { Village } from './world/Village.js'
+import { CastleBuilder } from './world/castle/CastleBuilder.js'
 import { WeaponManager } from './entities/WeaponManager.js'
 import { floorAt } from './world/terrain.js'
 import { buildRegionalArenas } from './world/WorldExpansion.js'
@@ -186,6 +187,8 @@ async function main() {
   const westVillage = (game.westVillage = new Village({ seed: 2026, envMap: scene.environment }))
   westVillage.group.position.set(-220, floorAt(-220, -30), -30)
   scene.add(westVillage.group)
+  // Stage 1 Castle (north of the 31-house Village, clear of the Iron Rail line)
+  game.castle = new CastleBuilder(scene)
   const dummyGroup = new T.Group()
   dummyGroup.position.set(-220, floorAt(-220, -86), -86)
   const dPost = new T.Mesh(new T.CylinderGeometry(0.14, 0.16, 1.9, 8), new T.MeshStandardMaterial({ color: 0x6b4a2f }))
