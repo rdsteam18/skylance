@@ -257,7 +257,8 @@ export class CameraRig {
       c.position.copy(this.free)
     } else {
       const follow = this._follow.copy(pos)
-      follow.y += ride && ride !== 'train' ? 2.49 : 2.066
+      const indoors = !!game.isIndoors
+      follow.y += indoors ? 1.72 : ride && ride !== 'train' ? 2.49 : 2.066
       if (this.snap) {
         this.target.copy(follow)
         this.yaw = i.yaw
@@ -266,6 +267,7 @@ export class CameraRig {
       this.target.lerp(follow, 1 - Math.exp(-dt * 19))
       const back = this._back.copy(ray).negate()
       let dist = i.zoom + (ride ? 2.32 : 0) + clamp(1 - c.aspect, 0, 0.6) * 4.6
+      if (indoors) dist = min(dist, 2.55)
       if (activeBVH) {
         dist = activeBVH.castCameraRay(this.target, back, dist, blocks, 0.29)
       } else {
@@ -274,6 +276,17 @@ export class CameraRig {
           if (this._testRay.intersectBox(b, this._hit))
             dist = min(dist, max(0.39, this._hit.distanceTo(this.target) - 0.29))
       }
+      // Also collide camera against the 31-house Village walls so rotating indoors never clips!
+      if (game.westVillage?.rayDistance) {
+        const vp = game.westVillage.group.position
+        const localO = {
+          x: this.target.x - vp.x,
+          y: this.target.y - vp.y,
+          z: this.target.z - vp.z,
+        }
+        const hitV = game.westVillage.rayDistance(localO, back, dist)
+        if (hitV < dist) dist = max(0.6, hitV - 0.28)
+      }
       for (let s = 0.38; s < dist; s += 0.28) {
         const q = this._testRay.set(this.target, back).at(s, this._hit)
         if (q.y < floorAt(q.x, q.z) + 0.28) {
@@ -281,7 +294,7 @@ export class CameraRig {
           break
         }
       }
-      this.distance = this.snap ? dist : min(dist, damp(this.distance, dist, 9, dt))
+      this.distance = this.snap ? dist : min(dist, damp(this.distance, dist, indoors ? 18 : 9, dt))
       this.snap = false
       c.position.copy(this.target).addScaledVector(back, this.distance)
     }

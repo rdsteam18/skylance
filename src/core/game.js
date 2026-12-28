@@ -885,6 +885,10 @@ export class Game {
     }
     this.westVillage?.collide?.(pos)
     this.castle?.collide?.(pos)
+    // Track whether player is safely inside ANY house (camera pull-in + enemy sanctuary!)
+    this.isIndoors =
+      !!this.westVillage?.current ||
+      !!this.houses?.some((h) => Math.hypot(pos.x - h.worldPos.x, pos.z - h.worldPos.z) < 4.5 && !h.door.open)
     this.nearDoor = this.houses?.map((h) => h.door).find((d) => distance(d.worldPos, pos) < 3.4) || null
     this.nearChest = this.loot?.chests.find((c) => !c.opened && distance(c.pos, pos) < 2.8) || null
     this.nearMerchant = this.worldFX && distance(this.worldFX.merchantPos, pos) < 3.6
@@ -1343,7 +1347,7 @@ export class Game {
       // Steering: hostile pursuit, panic flee, or calm daily routine
       let dir = V()
       let moveSpd = 0.7 + (j % 4) * 0.14
-      if (c.hostile && this.karma > 0 && dPlayer < 45) {
+      if (c.hostile && this.karma > 0 && dPlayer < 45 && !this.isIndoors) {
         dir.copy(pos).sub(p).setY(0).normalize()
         moveSpd = dPlayer > 2.6 ? 4.4 : 0
         if (dPlayer < 2.9 && c.attackCd <= 0) {

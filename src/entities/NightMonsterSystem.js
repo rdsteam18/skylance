@@ -87,6 +87,12 @@ export class NightMonsterSystem {
       const dx = pos.x - p.x,
         dz = pos.z - p.z
       const d = Math.hypot(dx, dz)
+      // Safe sanctuary: monsters CANNOT enter houses or attack through closed doors/walls!
+      if (game.isIndoors) {
+        p.y = floorAt(p.x, p.z)
+        m.root.rotation.y = Math.atan2(-dx, -dz)
+        continue
+      }
       if (d > 2.2) {
         const spd = m.kind === 'wolf' ? 5.6 : 2.8
         p.x += (dx / d) * spd * dt
