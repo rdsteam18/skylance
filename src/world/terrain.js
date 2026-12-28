@@ -120,10 +120,12 @@ export function floorAt(x, z) {
     return 0.53
   // Castle south drawbridge spanning the recessed moat
   if (abs(x + 220) < 3.6 && z >= -163.5 && z <= -150.5) return 2.5
+  // Moonlit Sea Shrine raised deck & south stone causeway to shore (88, -230)
+  if (hypot(x - 88, z + 260) < 14.3 || (abs(x - 88) < 2.6 && z >= -248 && z <= -225)) return 0.2
   if (z < -233 && z > -330 && (abs(x - road(z)) < 4.6 || abs(x - 9) < 4.2)) return max(0, ground(x, z))
   if (hypot(x + 27, z + 366) < 21) return 0.093
-  if (activeBVH) return max(-1.25, activeBVH.heightAt(x, z, ground(x, z)))
-  return max(-1.25, ground(x, z))
+  if (activeBVH) return activeBVH.heightAt(x, z, ground(x, z))
+  return ground(x, z)
 }
 export function landscape(scene, obstacles, optimizer) {
   const r = random(),

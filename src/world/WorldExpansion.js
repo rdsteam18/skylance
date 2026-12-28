@@ -20,15 +20,32 @@ export function buildRegionalArenas(scene) {
 
   // Sunken Timber Gorge & Moonlit Sea Shrine
   for (const a of BOSS_ARENAS.slice(1, 3)) {
-    const y = floorAt(a.x, a.z)
-    const g = group(root, a.x, y, a.z)
     const seaShrine = a.id === 'tideweaver'
+    const y = seaShrine ? 0.2 : floorAt(a.x, a.z)
+    const g = group(root, a.x, y, a.z)
     // Deep stone plinth so the shrine stays grounded into the seabed/slope
-    cyl(g, 0x5c5358, 0, seaShrine ? -4.0 : -0.6, 0, 14, 15.2, seaShrine ? 8.6 : 1.8, 24)
+    cyl(g, 0x5c5358, 0, seaShrine ? -5.0 : -0.6, 0, 14.3, 15.8, seaShrine ? 10.0 : 1.8, 24)
+    if (seaShrine) {
+      // Decorative stone rim ring slightly above deck edge
+      cyl(g, 0x3b4d5f, 0, -0.1, 0, 14.4, 14.4, 0.25, 24)
+      // Walkable stone causeway bridge connecting shrine south to mainland (z=-225)
+      box(g, 0x5c5358, 0, -0.25, 23.5, 5.2, 0.5, 23)
+      for (const pz of [16, 23.5, 31]) {
+        cyl(g, 0x45414c, -2.0, -5.0, pz, 0.45, 0.55, 10.0, 8)
+        cyl(g, 0x45414c, 2.0, -5.0, pz, 0.45, 0.55, 10.0, 8)
+      }
+      for (const sx of [-2.4, 2.4]) {
+        box(g, 0x3b4d5f, sx, 0.45, 23.5, 0.28, 0.9, 23)
+        for (const pz of [15, 21, 27, 33]) {
+          box(g, glow(a.color, 2.0), sx, 1.15, pz, 0.34, 0.34, 0.34)
+        }
+      }
+    }
     for (let i = 0; i < 8; i++) {
       const ang = (i / 8) * PI * 2
       const px = Math.sin(ang) * 13.5
       const pz = Math.cos(ang) * 13.5
+      if (seaShrine && pz > 10) continue // keep causeway entrance clear
       cyl(g, 0x45414c, px, 2.2, pz, 0.55, 0.85, 4.4, 8)
       box(g, glow(a.color, 2.4), px, 3.6, pz, 0.32, 0.85, 0.32)
     }
