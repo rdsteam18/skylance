@@ -354,8 +354,13 @@ async function main() {
   }
   await progress(95, 'Fitting the hunter’s gear…')
   let first = true
+  let frameCount = 0
+  // Throttle shadow-map rendering (every 2nd frame desktop, every 3rd mobile) -> cuts GPU freeze massively!
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
   function render(alpha, dt, now) {
     if (failed) return
+    frameCount++
     renderer.info.reset()
     weather.update(dt, settings, scene, sound, sky)
     updateWindField(game.time, weather.wind)
@@ -364,32 +369,41 @@ async function main() {
     sky.update(camera, game.pos, settings.sun, game.danger)
     snapSunShadow(sky.light, game.pos, sunDir.value, 74)
     const tier = game.graphics.tier
+    const shadowStep = touch || tier <= 1 ? 3 : 2
+    if (frameCount % shadowStep === 0) renderer.shadowMap.needsUpdate = true
     gfx.cull()
     pose()
     wire.sync()
     vfx.update(dt, weather.wind * 0.4, weather.wind * 0.12)
     let dn = null
     if (!game.paused) {
-      villages.update(dt, game.pos); frontier.update()
-      express.update(dt, sound)
+      // Gameplay-critical 60 Hz updates
       dn = dayNight.update(dt, camera.position, settings, game)
-      wildlife.update(dt, game.time, game.pos, game)
+      express.update(dt, sound)
       nightMonsters.update(dt, dn.isNight || missionDirector.eclipseActive, game)
       regionalBosses.update(dt, game.time, game)
       game.abyssalActive = abyssalBoss.update(dt, game.time, game)
       game.lycagonActive = lycagon.update(dt, game.time, game)
       missionDirector.update(dt, game)
-      worldFX.update(dt, game.time, dn.nightFactor, game.pos)
-      vehicleFleet.update(dt, game.time, settings.rain)
-      roadPolish.update(dt, game.time, settings.rain, showroomExhaustPos)
-      scenicStrip.update(dt, camera.position)
-      mountsShowroom.update(dt, game.time)
-      castleCrown.update(dt, game.time)
-      villageRoads.update(dt, game.time)
-      trainSignals.update(dt, game.time)
       skillsSystem.update(dt)
-      skillsSystem.updateNPCJobs(game.crowd, game.time)
       westVillage.update(dt, game.pos)
+      // Staggered ambient/scenery updates (even/odd frames -> eliminates main-thread stutter spikes!)
+      if (frameCount % 2 === 0) {
+        villages.update(dt * 2, game.pos)
+        frontier.update()
+        worldFX.update(dt * 2, game.time, dn.nightFactor, game.pos)
+        vehicleFleet.update(dt * 2, game.time, settings.rain)
+        roadPolish.update(dt * 2, game.time, settings.rain, showroomExhaustPos)
+        mountsShowroom.update(dt * 2, game.time)
+      }
+      if (frameCount % 3 === 0) {
+        scenicStrip.update(dt * 3, camera.position)
+        castleCrown.update(dt * 3, game.time)
+        villageRoads.update(dt * 3, game.time)
+        trainSignals.update(dt * 3, game.time)
+        skillsSystem.updateNPCJobs(game.crowd, game.time)
+        wildlife.update(dt * 3, game.time, game.pos, game)
+      }
       villageWildlife.update(dt, game.pos, game.time, (id, n) => {
         const left = survival.pickup(id, n)
         survival.save(localStorage)
