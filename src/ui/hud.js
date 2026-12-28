@@ -30,6 +30,16 @@ export function layout() {
   <button id="radar" aria-label="Tactical map" data-key="KeyM"><canvas id="minimap"></canvas><kbd>M</kbd></button>
   <div id="location">${icon('pin')}<span id="region"></span></div>
   <div id="karma" hidden aria-label="Wanted Alert Level"></div>
+  <div id="gold" title="Gold (Mahni) · Press [O] for Shop">🪙 100</div>
+  <div id="jailBar" hidden>
+    <b>BUSTED — ESCAPE THE DUNGEON</b>
+    <div>
+      <button data-esc="wall">Break Wall</button>
+      <button data-esc="key">Steal Key</button>
+      <button data-esc="pip">Pip Lockpick</button>
+      <button data-esc="bail">Pay Bail (100g / 50◆)</button>
+    </div>
+  </div>
   <div id="timetable" hidden></div>
   <div id="bubble" hidden></div>
   <div id="guide">${icon('gem')}<span></span></div>
@@ -64,6 +74,7 @@ export function layout() {
   <label>Weather<select data-setting="weather"><option value="auto">Auto Cycle</option><option value="clear">Clear Golden Hour</option><option value="overcast">Overcast</option><option value="storm">Rainstorm + Lightning</option><option value="dusk">Foggy Dusk</option></select></label>
   <div id="profile"></div>${lighting}${check('post', 'Post-processing')}${check('bloom', 'HDR bloom')}${check('ao', 'Ambient occlusion')}${check('blur', 'Motion blur')}
   <h3>Sound</h3>${range('volume', 'Volume', 0, 1, 0.01)}${check('mute', 'Mute')}
+  <h3>Testing</h3>${check('godMode', 'Unlimited HP (God Mode)')}
   <h3>Controls</h3><p>WASD move · Shift sprint · Space jump or drift · Drag orbit · Scroll zoom · Click strike · Q parry · R dodge · F interact or dismount · M map · C drone · P photo · B emotes · I gear · [ developer tools</p>
   <button id="debug">Developer tools</button><button id="reset">Reset progress</button></section>
  </div>
@@ -382,8 +393,28 @@ export function hud(game, quality, debug) {
     // PK / Wanted Alert Stars (1 to 5)
     const karmaEl = $('karma')
     if (karmaEl) {
-      karmaEl.hidden = !game.karma
-      if (game.karma > 0) karmaEl.textContent = '★'.repeat(game.karma) + '☆'.repeat(5 - game.karma)
+      const wanted = game.lawSystem?.state === 'WANTED' ? 5 : game.karma
+      karmaEl.hidden = !wanted
+      if (wanted > 0) karmaEl.textContent = '★'.repeat(wanted) + '☆'.repeat(5 - wanted) + (game.lawSystem?.state === 'WANTED' ? ' MANHUNT' : '')
+    }
+    const goldEl = $('gold')
+    if (goldEl && game.economy) {
+      goldEl.textContent = '🪙 ' + game.economy.gold
+      if (!goldEl.dataset.wired) {
+        goldEl.dataset.wired = '1'
+        goldEl.onclick = () => game.shopModal?.toggle?.()
+      }
+    }
+    const jailBar = $('jailBar')
+    if (jailBar && game.lawSystem) {
+      const jailed = game.lawSystem.state === 'JAILED'
+      jailBar.hidden = !jailed
+      if (jailed && !jailBar.dataset.wired) {
+        jailBar.dataset.wired = '1'
+        jailBar.querySelectorAll('button[data-esc]').forEach((b) => {
+          b.onclick = () => game.lawSystem.tryEscape(b.dataset.esc, game)
+        })
+      }
     }
     // Floating world-space speech bubble for nearest speaking NPC
     const bub = $('bubble')

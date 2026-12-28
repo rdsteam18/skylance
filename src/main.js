@@ -56,6 +56,9 @@ import { NightMonsterSystem } from './entities/NightMonsterSystem.js'
 import { RegionalBossSystem } from './entities/RegionalBossSystem.js'
 import { BossSystem, LycagonBoss } from './entities/BossSystem.js'
 import { MissionDirector } from './story/MissionDirector.js'
+import { LawAndJailSystem } from './story/LawAndJailSystem.js'
+import { EconomySystem } from './story/EconomySystem.js'
+import { ShopModal } from './ui/ShopModal.js'
 import { CombatPolish } from './entities/CombatPolish.js'
 import { buildWorldInteractions } from './world/WorldInteractions.js'
 import { ocean } from './shaders/water.js'
@@ -222,6 +225,9 @@ async function main() {
   const abyssalBoss = (game.abyssalBoss = new BossSystem(scene))
   const lycagon = (game.lycagon = new LycagonBoss(scene))
   const missionDirector = (game.missionDirector = new MissionDirector(saved?.mission))
+  const economy = (game.economy = new EconomySystem())
+  const lawSystem = (game.lawSystem = new LawAndJailSystem(scene, { castleOrigin: { x: -220, z: -220 } }))
+  const shopModal = (game.shopModal = new ShopModal(economy, game))
   const polish = (game.polish = new CombatPolish(scene))
   const worldFX = (game.worldFX = buildWorldInteractions(scene))
   // 180x180m 31-house Village (placed west of rail line, zero overlap) + Your House courtyard dummy
@@ -382,6 +388,7 @@ async function main() {
       game.abyssalActive = abyssalBoss.update(dt, game.time, game)
       game.lycagonActive = lycagon.update(dt, game.time, game)
       missionDirector.update(dt, game)
+      lawSystem.update(dt, game.time, game)
       skillsSystem.update(dt)
       westVillage.update(dt, game.pos)
       // Staggered ambient/scenery updates (even/odd frames -> eliminates main-thread stutter spikes!)

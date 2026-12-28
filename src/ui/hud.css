@@ -1326,3 +1326,53 @@ body.mobile-hud #prompt,
 body.mobile-hud #stick {
   display: none !important;
 }
+
+#gold {
+  position: fixed;
+  top: 52px;
+  right: var(--pad);
+  padding: 4px 11px;
+  border-radius: 6px;
+  background: rgba(16, 26, 38, 0.86);
+  border: 1px solid rgba(255, 207, 105, 0.65);
+  color: #ffe28a;
+  font: 700 13px/1 var(--heading);
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 26;
+}
+#jailBar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: rgba(20, 12, 22, 0.94);
+  border: 1.5px solid #ff5c5c;
+  text-align: center;
+  z-index: 50;
+  pointer-events: auto;
+}
+#jailBar b {
+  display: block;
+  color: #ff6b6b;
+  font: 700 16px var(--heading);
+  letter-spacing: 1.6px;
+  margin-bottom: 8px;
+}
+#jailBar div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+#jailBar button {
+  padding: 7px 12px;
+  border-radius: 6px;
+  background: rgba(255, 207, 105, 0.16);
+  border: 1px solid rgba(255, 207, 105, 0.55);
+  color: #ffeab3;
+  font: 600 12px Inter, sans-serif;
+}

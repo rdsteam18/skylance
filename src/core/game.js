@@ -453,6 +453,10 @@ export class Game {
       this.say('Weapon: ' + (this.weapons?.current?.name || 'Twin sabres'), 1.8)
       return
     }
+    if (k === 'KeyO') {
+      this.shopModal?.toggle?.()
+      return
+    }
     const skillMap = { Digit8: 'whirlwind', Digit9: 'vorpalDash', Digit0: 'warCry', Minus: 'guardBreak' }
     if (skillMap[k] && this.skillsSystem) {
       this.skillsSystem.trigger(skillMap[k], this)
@@ -489,7 +493,9 @@ export class Game {
       return
     }
     if (k === 'KeyR' && !this.ride && a.dodge <= 0 && this.stamina >= 19) {
+      this._dodgeSide = -(this._dodgeSide || 1)
       a.dodge = 0.35
+      a.dodgeDir = this._dodgeSide
       this.stamina -= 19
       this.sound.play('slash')
     }
@@ -567,15 +573,44 @@ export class Game {
       e.stagger += 10
       this.sound.play('clang')
     }
-    fx.flash(pos, 0x68ffff, 'slash', -this.yaw)
-    this.polish?.spawnSlash?.(pos, -this.yaw, a.combo === 0 ? 0xffcf55 : 0x52f2ff, a.combo === 1 ? -0.35 : 0.28)
+    const wImpact = {
+      sabres: { col: 0x52f2ff, kb: 7.5, hs: 0.045 },
+      sword: { col: 0xe6edf2, kb: 10.5, hs: 0.065 },
+      spear: { col: 0xffcf55, kb: 9.5, hs: 0.055 },
+      hammer: { col: 0xff7a28, kb: 15.0, hs: 0.09 },
+      bow: { col: 0x68f5dd, kb: 5.5, hs: 0.04 },
+      fists: { col: 0xffffff, kb: 8.5, hs: 0.05 },
+    }[wDef?.id] || { col: 0x68ffff, kb: 8.5, hs: 0.045 }
+    fx.flash(pos, wImpact.col, 'slash', -this.yaw)
+    this.polish?.spawnSlash?.(pos, -this.yaw, wImpact.col, a.combo === 1 ? -0.35 : 0.28)
     for (let it of fx.items) if (!it.broken && distance(it.p.position, pos) < range) this.break(it)
-    const hitDmg = [18, 28, 16][a.kit] + a.souls * 4 + (this.upgrades?.blade || 0) * 6
-    this.nightMonsters?.damageNearby?.(pos, range, hitDmg, 8.5, this)
+    const bladeMult = 1 + (this.economy?.bladeTier || 0) * 0.25
+    const hitDmg = Math.round(([18, 28, 16][a.kit] + a.souls * 4 + (this.upgrades?.blade || 0) * 6) * bladeMult)
+    this.nightMonsters?.damageNearby?.(pos, range, hitDmg, wImpact.kb, this)
     this.regionalBosses?.damageNearby?.(pos, range, hitDmg, 18, this)
     this.abyssalBoss?.damageNearby?.(pos, range, hitDmg, 22, this)
     this.lycagon?.damageNearby?.(pos, range, hitDmg, 24, this)
     this.damageMonoliths?.(pos, range, hitDmg)
+    this.lawSystem?.damageOfficers?.(pos, range, hitDmg, this)
+    // Attack any Castle Guard ("sipahi") & trigger Iron Law Wanted Manhunt!
+    for (const g of this.castleCrown?.guards || []) {
+      if (g.dead || !g.mesh?.visible) continue
+      const gp = g.mesh.position
+      if (Math.hypot(gp.x - pos.x, gp.z - pos.z) < range + 1.4) {
+        g.hp = (g.hp ?? 70) - hitDmg
+        this.sound.play('hit')
+        this.dmgPopup?.(gp, String(hitDmg), 'hit')
+        this.hitStop = wImpact.hs
+        if (g.hp <= 0) {
+          g.dead = true
+          g.mesh.visible = false
+          this.economy?.earn?.(35, this, 'Guard defeated')
+          this.lawSystem?.triggerCrime?.(this, 'soldier')
+        } else {
+          this.lawSystem?.triggerCrime?.(this, 'soldier')
+        }
+      }
+    }
     if (this.survival && this.villageWildlife) {
       const lp = {
         x: pos.x - this.villageWildlife.group.position.x,
@@ -630,9 +665,11 @@ export class Game {
           npc.root.visible = false
         }
         this.shards += 2
+        this.economy?.earn?.(25, this, 'NPC loot')
+        this.lawSystem?.triggerCrime?.(this, 'npc')
         if (npc.role !== 'guard') this.karma = min(5, this.karma + 1)
         this.karmaTimer = 22
-        this.say(npc.role === 'guard' ? 'Outpost guard defeated.' : 'Wanted level increased!')
+        this.say(npc.role === 'guard' ? 'Outpost guard defeated! Royal Patrol alerted!' : 'Wanted level increased! Royal Manhunt!', 3.2)
       }
     }
   }
@@ -994,8 +1031,10 @@ export class Game {
       const yaw = i.yaw + Math.atan2(x, y)
       if (mag > 0.09) this.yaw = turn(this.yaw, yaw, 16, dt)
       a.speed = damp(a.speed, (sprint ? 9.47 : 5.14) * mag * [1, 0.89, 1.08][a.kit], 16, dt)
-      if (a.dodge > 0) v.set(sin(this.yaw), 0, -cos(this.yaw)).multiplyScalar(12)
-      else v.set(sin(yaw), 0, -cos(yaw)).multiplyScalar(a.speed)
+      if (a.dodge > 0) {
+        const side = a.dodgeDir || 1
+        v.set(cos(this.yaw) * side, 0, sin(this.yaw) * side).multiplyScalar(12)
+      } else v.set(sin(yaw), 0, -cos(yaw)).multiplyScalar(a.speed)
     }
     if (!this.aboard) {
       const next = pos.clone().addScaledVector(v, dt)
@@ -1458,13 +1497,19 @@ export class Game {
       if (this.input?.attackHeld && !this.ride && this.view === 'play' && this.a.attack <= 0.01) {
         this.attack()
       }
-      if (this.hp <= 0) {
+      if (this.settings?.godMode) {
         this.hp = this.maxHp
-        this.karma = 0
-        this.karmaTimer = 0
-        this.teleport('Outpost')
-        this.sound.play('burst')
-        this.say('You fell in battle! Respawned at Firstia Outpost.', 4.5)
+      } else if (this.hp <= 0) {
+        if (this.lawSystem?.state === 'WANTED') {
+          this.lawSystem.busted(this)
+        } else {
+          this.hp = this.maxHp
+          this.karma = 0
+          this.karmaTimer = 0
+          this.teleport('Outpost')
+          this.sound.play('burst')
+          this.say('You fell in battle! Respawned at Firstia Outpost.', 4.5)
+        }
       }
       this.activities(dt)
       this.fx.update(dt, this.cam.camera, this.time, this.settings.rain)
