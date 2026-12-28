@@ -1,3 +1,4 @@
+import { frontierExpansion } from './world/FrontierExpansion.js'
 import * as T from 'three'
 import './ui/hud.css'
 import { createFixedLoop } from './stability/loop.mjs'
@@ -159,6 +160,7 @@ async function main() {
   const saved = load()
   const villages = (game.villages = buildRegionalVillages(scene, blocks))
   game.houses = villages.houses
+  const frontier = frontierExpansion(scene, game, blocks)
   game.loot = new LootFoodSystem(scene, saved?.looted || [], saved?.food ?? 2)
   for (const h of game.houses) game.loot.addChest(h.chestSpawn)
   // Second scheduled Passenger Express Train ("The Frontier Line") + multi-species alpha-cutout trees
@@ -210,7 +212,7 @@ async function main() {
     pose()
     wire.sync()
     vfx.update(dt, weather.wind * 0.4, weather.wind * 0.12)
-    villages.update(dt)
+    villages.update(dt, game.pos); frontier.update()
     express.update(dt, sound)
     const dn = dayNight.update(dt, camera.position, settings, game)
     wildlife.update(dt, game.time, game.pos)

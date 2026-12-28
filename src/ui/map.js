@@ -96,6 +96,13 @@ function raster(blocks) {
     c.lineWidth = 2.6
     c.stroke()
   }
+  // Firstia Grand Town cobblestone plaza footprint
+  c.fillStyle = '#5c6066'
+  c.fillRect(-31, 56, 34, 32)
+  c.beginPath()
+  c.arc(-14, 72, 4.2, 0, TAU)
+  c.fillStyle = '#3ec6e8'
+  c.fill()
   return base
 }
 export class TacticalMap {
