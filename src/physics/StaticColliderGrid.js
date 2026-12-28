@@ -114,9 +114,9 @@ export function installCollisions(game){
   grid.box(-26.5,plaza,58.5,4.4,13,4.4)
   for(const sign of [-1,1])grid.box(-14+sign*5.2,plaza,76.5,2.4,1.1,.64)
   for(let i=0;i<4;i++)grid.box(-25.5,plaza,65.5+i*6.5,2.16,2.45,4.26)
-  for(const [x,z,yaw,y] of game.villages.cratePositions)
-    grid.box(x,y??floorAt(x,z),z,.95,.85,.95,yaw)
-  for(const house of game.houses){
+  for (const [x, z, yaw, y] of game.villages?.cratePositions || [])
+    grid.box(x, y ?? floorAt(x, z), z, 0.95, 0.85, 0.95, yaw)
+  for (const house of game.houses || []) {
     const {worldPos:p,root,interiorGroup}=house
     root.updateWorldMatrix(true,true)
     const [W,D]=house.footprint
