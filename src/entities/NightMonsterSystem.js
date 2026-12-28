@@ -1,12 +1,51 @@
 import * as T from 'three'
-import { box, cyl, ball, group, glow, PI, V } from '../core/kit.js'
+import { box, cyl, ball, group, PI, V, clamp, damp } from '../core/kit.js'
 import { floorAt } from '../world/terrain.js'
+import { BOSS_ARENAS } from '../world/WorldExpansion.js'
 import { disposeObject } from '../stability/dispose.mjs'
+
+const WATER_LEVEL = -1.65
+const DEEP_WATER_Y = -1.85
+const DRY_SPAWN_Y = -1.35
+
+// Castle moat ring bounds (matches CastleLayout.js / terrain.js)
+const CASTLE_X = -220
+const CASTLE_Z = -220
+const CITADEL = BOSS_ARENAS[3]
+
+function isInCastleMoat(x, z) {
+  const dx = Math.abs(x - CASTLE_X)
+  const dz = Math.abs(z - CASTLE_Z)
+  const inOuter = dx < 62.5 && dz < 67.5
+  const inInner = dx < 53.0 && dz < 58.0
+  if (!inOuter || inInner) return false
+  // Allow crossing on the south drawbridge
+  if (Math.abs(x - CASTLE_X) < 3.2 && z >= -164 && z <= -150) return false
+  return true
+}
+
+function isInSolidLand(x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false
+  if (floorAt(x, z) < DEEP_WATER_Y) return false
+  if (isInCastleMoat(x, z)) return false
+  return true
+}
+
+function monsterGroundY(x, z) {
+  const base = floorAt(x, z)
+  // Stand on top of Rabituza Citadel's raised golden courtyard deck
+  if (Math.hypot(x - CITADEL.x, z - CITADEL.z) < 22.0) return base
+  // Stand on top of Sunken Timber Gorge stone plinth
+  const gorge = BOSS_ARENAS[1]
+  if (Math.hypot(x - gorge.x, z - gorge.z) < 14.3) return base + 0.3
+  return base
+}
 
 /**
  * Nocturnal Night Monsters (emerge 20:00 -> 05:00):
- *  - Nightslayer Shadow Wolves (glowing crimson/cyan eyes, pack stalkers)
+ *  - Nightslayer Shadow Wolves (glowing crimson eyes, pack stalkers)
  *  - Obsidian Crystal Golems (glowing amber weak-point core)
+ * Stay out of deep water (ocean, lakes, river), castle moat, and closed houses.
  * Dissolve cleanly into golden embers at sunrise (05:30).
  */
 export class NightMonsterSystem {
@@ -15,42 +54,166 @@ export class NightMonsterSystem {
 
   constructor(scene) {
     this.scene = scene
+    // Shared telegraph ring geometry (retained during individual monster disposal)
+    this.telegraphGeo = new T.RingGeometry(0.9, 1.35, 24)
+    this.telegraphGeo.rotateX(-PI * 0.5)
   }
 
-  _spawn(kind, x, z) {
-    const root = group(this.scene, x, floorAt(x, z), z)
-    if (kind === 'wolf') {
-      box(root, 0x16141e, 0, 0.68, 0, 0.46, 0.44, 1.18)
-      ball(root, 0x12101a, 0, 0.85, -0.68, 0.24, 0.22, 0.3)
-      // Glowing crimson eyes
-      for (const sx of [-0.1, 0.1]) ball(root, glow(0xff2c38, 3.8), sx, 0.9, -0.9, 0.055)
-      for (const sx of [-0.16, 0.16]) {
-        for (const sz of [-0.42, 0.42]) cyl(root, 0x121018, sx, 0.34, sz, 0.06, 0.08, 0.68, 6)
+  _findDrySpawn(x, z, game) {
+    const check = (tx, tz) => {
+      if (!Number.isFinite(tx) || !Number.isFinite(tz)) return false
+      if (floorAt(tx, tz) < DRY_SPAWN_Y) return false
+      if (isInCastleMoat(tx, tz)) return false
+      if (this._insideHouse(tx, tz, game, 5.2)) return false
+      return true
+    }
+    if (check(x, z)) return { x, z }
+    for (let r = 4; r <= 24; r += 4) {
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * PI * 2
+        const tx = x + Math.cos(ang) * r
+        const tz = z + Math.sin(ang) * r
+        if (check(tx, tz)) return { x: tx, z: tz }
+      }
+    }
+    return null
+  }
+
+  _insideHouse(x, z, game, pad = 4.9) {
+    if (!game?.houses) return false
+    for (let i = 0; i < game.houses.length; i++) {
+      const h = game.houses[i]
+      if (!h?.worldPos) continue
+      if (Math.hypot(x - h.worldPos.x, z - h.worldPos.z) < pad) return true
+    }
+    return false
+  }
+
+  _pushOutOfHouses(p, game, pad = 5.1) {
+    if (!game?.houses) return
+    for (let i = 0; i < game.houses.length; i++) {
+      const h = game.houses[i]
+      if (!h?.worldPos) continue
+      const dx = p.x - h.worldPos.x
+      const dz = p.z - h.worldPos.z
+      const d = Math.hypot(dx, dz)
+      if (d < pad) {
+        if (d > 1e-4) {
+          p.x = h.worldPos.x + (dx / d) * pad
+          p.z = h.worldPos.z + (dz / d) * pad
+        } else {
+          p.z = h.worldPos.z + pad
+        }
+      }
+    }
+  }
+
+  _spawn(kind, x, z, game = null) {
+    const safe = this._findDrySpawn(x, z, game)
+    if (!safe) return null
+    const sx = safe.x
+    const sz = safe.z
+    const isWolf = kind === 'wolf'
+    const y = monsterGroundY(sx, sz)
+    const root = group(this.scene, sx, y, sz)
+
+    const telegraphMat = new T.MeshBasicMaterial({
+      color: isWolf ? 0xff2c38 : 0xffa624,
+      side: T.DoubleSide,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    })
+    const telegraph = new T.Mesh(this.telegraphGeo, telegraphMat)
+    telegraph.position.y = 0.08
+    telegraph.scale.setScalar(isWolf ? 1.15 : 1.5)
+    root.add(telegraph)
+
+    let accentMat
+    let legs = []
+    if (isWolf) {
+      const furMat = new T.MeshStandardMaterial({ color: 0x16141e, roughness: 0.78 })
+      accentMat = new T.MeshStandardMaterial({
+        color: 0xff2c38,
+        emissive: 0xff2c38,
+        emissiveIntensity: 3.4,
+      })
+      box(root, furMat, 0, 0.68, 0, 0.46, 0.44, 1.18)
+      ball(root, furMat, 0, 0.85, -0.68, 0.24, 0.22, 0.3)
+      for (const ox of [-0.1, 0.1]) {
+        const eye = new T.Mesh(new T.SphereGeometry(0.055, 6, 6), accentMat)
+        eye.position.set(ox, 0.9, -0.9)
+        root.add(eye)
+      }
+      for (const ox of [-0.16, 0.16]) {
+        for (const oz of [-0.42, 0.42]) {
+          legs.push(cyl(root, 0x121018, ox, 0.34, oz, 0.06, 0.08, 0.68, 6))
+        }
       }
     } else {
-      // Obsidian Crystal Golem
-      box(root, 0x1f1d2b, 0, 1.35, 0, 1.35, 1.5, 1.05)
-      box(root, glow(0xffa624, 3.2), 0, 1.45, -0.56, 0.48, 0.48, 0.2)
+      const bodyMat = new T.MeshStandardMaterial({ color: 0x1f1d2b, roughness: 0.55, metalness: 0.3 })
+      accentMat = new T.MeshStandardMaterial({
+        color: 0xffa624,
+        emissive: 0xffa624,
+        emissiveIntensity: 3.0,
+      })
+      box(root, bodyMat, 0, 1.35, 0, 1.35, 1.5, 1.05)
+      const core = new T.Mesh(new T.BoxGeometry(0.48, 0.48, 0.2), accentMat)
+      core.position.set(0, 1.45, -0.56)
+      root.add(core)
       ball(root, 0x1a1826, 0, 2.38, 0, 0.38)
-      for (const sx of [-0.36, 0.36]) box(root, 0x151320, sx, 0.45, 0, 0.42, 0.9, 0.5)
+      for (const ox of [-0.36, 0.36]) {
+        legs.push(box(root, 0x151320, ox, 0.45, 0, 0.42, 0.9, 0.5))
+      }
     }
-    this.monsters.push({
-      kind,
+
+    const m = {
+      kind: isWolf ? 'wolf' : 'golem',
       root,
-      hp: kind === 'wolf' ? 50 : 120,
-      maxHp: kind === 'wolf' ? 50 : 120,
-      attackCd: 0,
+      legs,
+      telegraph,
+      telegraphMat,
+      accentMat,
+      baseAccent: isWolf ? 0xff2c38 : 0xffa624,
+      hp: isWolf ? 50 : 120,
+      maxHp: isWolf ? 50 : 120,
+      state: 'chase', // chase | wind | recover
+      stateTimer: 0,
+      attackCd: 0.6,
+      hitFlash: 0,
       knock: V(),
       alive: true,
-    })
+    }
+    this.monsters.push(m)
+    return m
+  }
+
+  _moveWithConstraints(p, moveX, moveZ, game) {
+    const nx = p.x + moveX
+    const nz = p.z + moveZ
+    if (isInSolidLand(nx, nz)) {
+      p.x = nx
+      p.z = nz
+    } else if (isInSolidLand(nx, p.z)) {
+      p.x = nx
+    } else if (isInSolidLand(p.x, nz)) {
+      p.z = nz
+    }
+    // Never clip inside houses, westVillage buildings, or Castle walls
+    this._pushOutOfHouses(p, game, 5.1)
+    game?.westVillage?.collide?.(p)
+    game?.castle?.collide?.(p)
   }
 
   update(dt, isNight, game) {
+    if (!game?.pos) return
+    const step = clamp(dt || 0, 0, 0.1)
+
     // At sunrise, dissolve surviving night monsters into golden embers
     if (!isNight && this.monsters.length > 0) {
       for (const m of this.monsters) {
         game.vfx?.emitSparks?.(m.root.position, 10, 0xffd15c)
-        disposeObject(m.root)
+        disposeObject(m.root, { retain: [this.telegraphGeo] })
       }
       this.monsters.length = 0
       return
@@ -58,66 +221,163 @@ export class NightMonsterSystem {
     if (!isNight) return
 
     const pos = game.pos
+    if (!Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return
+    const now = (game.time || 0)
     // Keep monsters out of safe village hub (Firstia center)
     const inSafeZone = Math.hypot(pos.x, pos.z - 72) < 28
 
-    this.spawnTimer -= dt
+    this.spawnTimer -= step
     if (!inSafeZone && this.spawnTimer <= 0 && this.monsters.length < 6) {
       this.spawnTimer = 8
       const ang = Math.random() * PI * 2
       const dist = 35 + Math.random() * 25
       const sx = pos.x + Math.cos(ang) * dist
       const sz = pos.z + Math.sin(ang) * dist
-      this._spawn(Math.random() > 0.35 ? 'wolf' : 'golem', sx, sz)
+      this._spawn(Math.random() > 0.35 ? 'wolf' : 'golem', sx, sz, game)
     }
+
+    const playerIndoors = !!game.isIndoors
+    const playerInDeepWater = pos.y < WATER_LEVEL - 0.1 && floorAt(pos.x, pos.z) < DEEP_WATER_Y
 
     for (let i = this.monsters.length - 1; i >= 0; i--) {
       const m = this.monsters[i]
-      if (!m.alive) {
-        disposeObject(m.root)
+      if (!m || !m.alive) {
+        if (m?.root) disposeObject(m.root, { retain: [this.telegraphGeo] })
         this.monsters.splice(i, 1)
         continue
       }
+
       const p = m.root.position
-      m.attackCd = Math.max(0, m.attackCd - dt)
-      if (m.knock.lengthSq() > 0.01) {
-        p.addScaledVector(m.knock, dt)
-        m.knock.multiplyScalar(Math.exp(-dt * 8))
+      const isWolf = m.kind === 'wolf'
+      const attackRange = isWolf ? 2.4 : 2.85
+      m.attackCd = Math.max(0, m.attackCd - step)
+      if (m.hitFlash > 0) {
+        m.hitFlash = Math.max(0, m.hitFlash - step)
+        m.accentMat.emissive.setHex(0xffffff)
+        m.accentMat.emissiveIntensity = 5.0
+      } else if (m.state !== 'wind') {
+        m.accentMat.emissive.setHex(m.baseAccent)
+        m.accentMat.emissiveIntensity = isWolf ? 3.4 : 3.0
       }
-      const dx = pos.x - p.x,
-        dz = pos.z - p.z
-      const d = Math.hypot(dx, dz)
-      // Safe sanctuary: monsters CANNOT enter houses or attack through closed doors/walls!
-      if (game.isIndoors) {
-        p.y = floorAt(p.x, p.z)
-        m.root.rotation.y = Math.atan2(-dx, -dz)
+
+      // Apply knockback safely (respecting shoreline & walls)
+      if (m.knock.lengthSq() > 0.01) {
+        this._moveWithConstraints(p, m.knock.x * step, m.knock.z * step, game)
+        m.knock.multiplyScalar(Math.exp(-step * 8))
+      }
+
+      const rawDx = pos.x - p.x
+      const rawDz = pos.z - p.z
+      const d = Math.hypot(rawDx, rawDz)
+      const dx = d > 1e-4 ? rawDx / d : 0
+      const dz = d > 1e-4 ? rawDz / d : 1
+      const yaw = d > 1e-4 ? Math.atan2(-rawDx, -rawDz) : m.root.rotation.y
+
+      // Safe sanctuary: monsters CANNOT enter houses or attack through closed doors/walls
+      if (playerIndoors) {
+        m.state = 'chase'
+        m.stateTimer = 0
+        m.attackCd = Math.max(m.attackCd, 0.55)
+        m.telegraphMat.opacity = damp(m.telegraphMat.opacity, 0, 10, step)
+        m.root.scale.set(
+          damp(m.root.scale.x, 1, 8, step),
+          damp(m.root.scale.y, 1, 8, step),
+          damp(m.root.scale.z, 1, 8, step),
+        )
+        m.legs.forEach((l) => (l.rotation.x = damp(l.rotation.x, 0, 8, step)))
+        this._pushOutOfHouses(p, game, 6.2)
+        p.y = monsterGroundY(p.x, p.z)
+        m.root.rotation.y = yaw
         continue
       }
-      if (d > 2.2) {
-        const spd = m.kind === 'wolf' ? 5.6 : 2.8
-        p.x += (dx / d) * spd * dt
-        p.z += (dz / d) * spd * dt
-        m.root.scale.set(1, 1 + Math.sin(performance.now() * 0.008) * 0.04, 1)
-      } else if (m.attackCd <= 0.35 && m.attackCd > 0) {
-        // Subtle glowing telegraph wind-up before strike
-        m.root.scale.set(1.08, 0.92, 1.08)
-      } else if (m.attackCd <= 0) {
-        m.root.scale.set(1, 1, 1)
-        m.attackCd = m.kind === 'wolf' ? 1.4 : 2.1
-        if (game.a.guard > 0) {
-          game.sound?.play?.('parry')
-          m.knock.set((-dx / d) * 8, 0, (-dz / d) * 8)
-          game.fx?.flash?.(pos, 0x35fff3)
-          game.dmgPopup?.(pos, 'PARRY!', 'parry')
-        } else if (game.a.dodge <= 0) {
-          const hurt = m.kind === 'wolf' ? 11 : 20
-          game.hp = Math.max(1, game.hp - hurt)
-          game.sound?.play?.('hit')
-          game.dmgPopup?.(pos, '-' + hurt, 'hurt')
+
+      // Smooth state machine: chase -> wind (clear telegraph) -> single strike -> recover
+      if (m.state === 'chase') {
+        m.telegraphMat.opacity = damp(m.telegraphMat.opacity, 0, 10, step)
+        if (d > attackRange && !playerInDeepWater) {
+          const spd = isWolf ? 5.6 : 2.9
+          const beforeX = p.x
+          const beforeZ = p.z
+          this._moveWithConstraints(p, dx * spd * step, dz * spd * step, game)
+          const moved = Math.hypot(p.x - beforeX, p.z - beforeZ) > 0.004
+          if (moved) {
+            const stride = isWolf ? 11 : 5
+            m.legs.forEach((l, idx) => (l.rotation.x = Math.sin(now * stride + idx * PI) * (isWolf ? 0.5 : 0.3)))
+            m.root.scale.y = damp(m.root.scale.y, 1 + Math.sin(now * 8) * 0.035, 10, step)
+          } else {
+            m.legs.forEach((l) => (l.rotation.x = damp(l.rotation.x, 0, 8, step)))
+            m.root.scale.y = damp(m.root.scale.y, 1, 8, step)
+          }
+          m.root.scale.x = damp(m.root.scale.x, 1, 8, step)
+          m.root.scale.z = damp(m.root.scale.z, 1, 8, step)
+        } else if (d <= attackRange && m.attackCd <= 0 && Math.abs(pos.y - p.y) < 2.8) {
+          m.state = 'wind'
+          m.stateTimer = isWolf ? 0.52 : 0.78
+          m.legs.forEach((l) => (l.rotation.x = damp(l.rotation.x, -0.25, 10, step)))
+        } else {
+          // Waiting at shoreline while player swims, or cooldown ticking
+          m.legs.forEach((l) => (l.rotation.x = damp(l.rotation.x, 0, 8, step)))
+          m.root.scale.set(
+            damp(m.root.scale.x, 1, 8, step),
+            damp(m.root.scale.y, 1, 8, step),
+            damp(m.root.scale.z, 1, 8, step),
+          )
+        }
+        m.root.rotation.y = yaw
+      } else if (m.state === 'wind') {
+        m.stateTimer -= step
+        const pulse = 0.45 + Math.sin(now * 26) * 0.32
+        m.telegraphMat.opacity = pulse
+        m.telegraphMat.color.setHex(m.stateTimer < 0.28 ? 0xffdf55 : m.baseAccent)
+        m.accentMat.emissive.setHex(m.stateTimer < 0.28 ? 0xffdf55 : m.baseAccent)
+        m.accentMat.emissiveIntensity = 4.6
+        // Clear anticipation crouch before striking
+        m.root.scale.set(
+          damp(m.root.scale.x, 1.12, 12, step),
+          damp(m.root.scale.y, 0.84, 12, step),
+          damp(m.root.scale.z, 1.1, 12, step),
+        )
+        m.root.rotation.y = yaw
+
+        if (m.stateTimer <= 0) {
+          // Execute single crisp strike
+          m.state = 'recover'
+          m.stateTimer = isWolf ? 0.42 : 0.72
+          m.attackCd = isWolf ? 1.25 : 1.95
+          m.telegraphMat.opacity = 0
+          m.root.scale.set(0.95, 1.08, 1.18)
+
+          if (d <= attackRange + 0.65 && Math.abs(pos.y - p.y) < 2.8 && !playerIndoors) {
+            if (game.a?.guard > 0) {
+              game.sound?.play?.('parry')
+              m.knock.set(-dx * 9, 0, -dz * 9)
+              m.stateTimer = isWolf ? 1.1 : 1.5
+              game.fx?.flash?.(pos, 0x35fff3)
+              game.dmgPopup?.(pos, 'PARRY!', 'parry')
+            } else if (game.a?.dodge <= 0) {
+              const hurt = isWolf ? 11 : 20
+              game.hp = Math.max(1, game.hp - hurt)
+              game.sound?.play?.('hit')
+              game.dmgPopup?.(pos, '-' + hurt, 'hurt')
+            }
+          }
+        }
+      } else if (m.state === 'recover') {
+        m.stateTimer -= step
+        m.telegraphMat.opacity = damp(m.telegraphMat.opacity, 0, 12, step)
+        m.root.scale.set(
+          damp(m.root.scale.x, 1, 7, step),
+          damp(m.root.scale.y, 1, 7, step),
+          damp(m.root.scale.z, 1, 7, step),
+        )
+        m.legs.forEach((l) => (l.rotation.x = damp(l.rotation.x, 0, 6, step)))
+        if (m.stateTimer <= 0) {
+          m.state = 'chase'
         }
       }
-      p.y = floorAt(p.x, p.z)
-      m.root.rotation.y = Math.atan2(-dx, -dz)
+
+      // Snap cleanly to dry ground (or Rabituza courtyard deck)
+      p.y = monsterGroundY(p.x, p.z)
     }
   }
 
@@ -125,21 +385,25 @@ export class NightMonsterSystem {
    * Called by player attacks (`Left Click` / `2-7`) to hit night monsters.
    */
   damageNearby(pos, range, dmg, knockback, game) {
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return
     for (const m of this.monsters) {
-      if (!m.alive) continue
+      if (!m?.alive) continue
       const p = m.root.position
+      if (Math.abs(p.y - pos.y) > 4.0) continue
       const d = Math.hypot(p.x - pos.x, p.z - pos.z)
-      if (d > range + 1.1) continue
-      const dx = (p.x - pos.x) / Math.max(0.01, d)
-      const dz = (p.z - pos.z) / Math.max(0.01, d)
+      const hitRadius = m.kind === 'wolf' ? 0.9 : 1.25
+      if (d > range + hitRadius) continue
+      const dx = d > 1e-4 ? (p.x - pos.x) / d : 0
+      const dz = d > 1e-4 ? (p.z - pos.z) / d : 1
       m.hp -= dmg
+      m.hitFlash = 0.14
       m.knock.set(dx * knockback, 0, dz * knockback)
       game.vfx?.emitImpactBurst?.(p, { x: dx, z: dz }, 12)
       game.sound?.play?.('hit')
       game.dmgPopup?.(p, String(Math.round(dmg)), 'hit')
       if (m.hp <= 0) {
         m.alive = false
-        game.shards += m.kind === 'wolf' ? 3 : 6
+        game.shards = (game.shards || 0) + (m.kind === 'wolf' ? 3 : 6)
         if (game.loot) game.loot.foodCount += 1
         if (game.parts) {
           if (m.kind === 'wolf') {
@@ -161,7 +425,10 @@ export class NightMonsterSystem {
   }
 
   dispose() {
-    for (const m of this.monsters) disposeObject(m.root)
+    for (const m of this.monsters) {
+      if (m?.root) disposeObject(m.root, { retain: [this.telegraphGeo] })
+    }
     this.monsters.length = 0
+    this.telegraphGeo?.dispose?.()
   }
 }
