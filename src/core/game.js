@@ -974,16 +974,16 @@ export class Game {
     } else if (ride) {
       const h = ride.id === 'horse',
         bike = ride.id === 'bike',
-        top = h ? 19 : bike ? 37 : 32,
+        top = h ? 13.5 : bike ? 26 : 22,
         brake = i.held('Space'),
         drift = brake && !h
-      const desired = y * (y < 0 ? top * 0.34 : top) * (brake ? 0.32 : 1)
-      a.speed = damp(a.speed, desired, y === 0 ? (brake ? 6 : 1.72) : h ? 2.57 : 1.22, dt)
+      const desired = y * (y < 0 ? top * 0.38 : top) * (brake ? 0.25 : 1)
+      a.speed = damp(a.speed, desired, y === 0 ? (brake ? 7.5 : 2.8) : h ? 2.8 : 1.65, dt)
       this.steer = damp(this.steer, x, 8, dt)
       this.yaw +=
         this.steer *
         dt *
-        (h ? 2.41 : drift ? 2.18 : 1.41) *
+        (h ? 2.2 : drift ? 2.0 : 1.55) *
         (a.speed < -0.35 ? -1 : 1) *
         (h ? 1 : clamp(abs(a.speed) * 0.39, 0.16, 1))
       v.set(sin(this.yaw), 0, -cos(this.yaw)).multiplyScalar(a.speed)
