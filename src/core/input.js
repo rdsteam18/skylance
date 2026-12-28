@@ -426,6 +426,11 @@ export class CameraRig {
       this.free.y = clamp(this.free.y, (Number.isFinite(fy) ? fy : -10) + 0.41, 177)
       i.roll += dt * (+i.held('KeyX') - i.held('KeyZ'))
       c.position.copy(this.free)
+    } else if (game.cameraMode === 'fps') {
+      // True First-Person eye-level view (with subtle riding/driving cockpit offset)
+      c.position.set(pos.x, pos.y + (ride ? 2.15 : 1.78), pos.z)
+      this.target.copy(c.position)
+      this.snap = false
     } else {
       const follow = this._follow.copy(pos)
       const indoors = !!game.isIndoors

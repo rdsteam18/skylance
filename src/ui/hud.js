@@ -31,6 +31,7 @@ export function layout() {
   <div id="location">${icon('pin')}<span id="region"></span></div>
   <div id="karma" hidden aria-label="Wanted Alert Level"></div>
   <div id="gold" title="Gold (Mahni) · Press [O] for Shop">🪙 100</div>
+  <button id="camMode" title="Switch Camera View [V]">🎥 Free View</button>
   <div id="jailBar" hidden>
     <b>BUSTED — ESCAPE THE DUNGEON</b>
     <div>
@@ -403,6 +404,14 @@ export function hud(game, quality, debug) {
       if (!goldEl.dataset.wired) {
         goldEl.dataset.wired = '1'
         goldEl.onclick = () => game.shopModal?.toggle?.()
+      }
+    }
+    const camEl = $('camMode')
+    if (camEl) {
+      camEl.textContent = game.cameraMode === 'fps' ? '👁 First-Person' : '🎥 Free View'
+      if (!camEl.dataset.wired) {
+        camEl.dataset.wired = '1'
+        camEl.onclick = () => game.toggleCameraMode?.()
       }
     }
     const jailBar = $('jailBar')

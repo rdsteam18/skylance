@@ -78,6 +78,7 @@ export class Game {
   time = 0
   saveClock = 0
   view = 'play'
+  cameraMode = 'free' // 'free' | 'fps'
   panel = ''
   danger = 0
   toast = ''
@@ -448,9 +449,7 @@ export class Game {
       return
     }
     if (k === 'KeyV') {
-      this.weapons?.cycle?.(1)
-      this.sound.play('latch')
-      this.say('Weapon: ' + (this.weapons?.current?.name || 'Twin sabres'), 1.8)
+      this.toggleCameraMode()
       return
     }
     if (k === 'KeyO') {
@@ -550,6 +549,7 @@ export class Game {
     } else {
       this.hero.triggerAttack?.()
     }
+    this.fpView?.triggerSwing?.()
     a.attack = 0.4
     a.combo = (a.combo + 1) % 3
     a.emote = ''
@@ -703,6 +703,13 @@ export class Game {
     this.pos.y = floorAt(this.pos.x, this.pos.z) + 0.25
     this.cam.snap = true
     this.say('Unstuck! Moved safely to open ground.', 2.5)
+  }
+  toggleCameraMode() {
+    this.cameraMode = this.cameraMode === 'free' ? 'fps' : 'free'
+    const isFPS = this.cameraMode === 'fps'
+    this.fpView?.setActive?.(isFPS, this)
+    this.sound.play('latch')
+    this.say(isFPS ? 'First-Person View [V]' : 'Free View (360° Orbit) [V]', 2.0)
   }
   damageMonoliths(pos, range, dmg) {
     for (const m of this.eclipseMonoliths || []) {

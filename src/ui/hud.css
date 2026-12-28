@@ -1342,6 +1342,20 @@ body.mobile-hud #stick {
   pointer-events: auto;
   z-index: 26;
 }
+#camMode {
+  position: fixed;
+  top: 84px;
+  right: var(--pad);
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(16, 26, 38, 0.84);
+  border: 1px solid rgba(104, 245, 221, 0.52);
+  color: #d7fff6;
+  font: 600 11.5px/1 Inter, sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 26;
+}
 #jailBar {
   position: fixed;
   left: 50%;

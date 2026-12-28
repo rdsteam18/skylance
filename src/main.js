@@ -64,6 +64,8 @@ import { EconomySystem } from './story/EconomySystem.js'
 import { ShopModal } from './ui/ShopModal.js'
 import { CombatPolish } from './entities/CombatPolish.js'
 import { CombatTargetRegistry, registerWorldActors } from './core/CombatTargetRegistry.js'
+import { FirstPersonView } from './core/FirstPersonView.js'
+import { InventoryGridModal } from './ui/InventoryGridModal.js'
 import { buildWorldInteractions } from './world/WorldInteractions.js'
 import { ocean } from './shaders/water.js'
 import { post } from './shaders/post.js'
@@ -237,6 +239,8 @@ async function main() {
   const shopModal = (game.shopModal = new ShopModal(economy, game))
   const combatRegistry = (game.combatRegistry = new CombatTargetRegistry())
   registerWorldActors(combatRegistry, game)
+  const fpView = (game.fpView = new FirstPersonView(camera))
+  const gridInv = (game.gridInv = new InventoryGridModal(game))
   const polish = (game.polish = new CombatPolish(scene))
   const worldFX = (game.worldFX = buildWorldInteractions(scene))
   // 180x180m 31-house Village (placed west of rail line, zero overlap) + Your House courtyard dummy
@@ -448,6 +452,8 @@ async function main() {
       }
       weapons.preUpdate()
       weapons.update(dt)
+      fpView.update(dt, game.time, Math.abs(game.a.speed))
+      gridInv.update()
     }
     if (mobileHud) {
       mobileHud.takeLook(lookBuf)
