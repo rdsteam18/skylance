@@ -75,9 +75,16 @@ const html = `<!doctype html>
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#101d2b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Skylance" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffce65' d='M16 1L30 16L16 31L2 16Z'/%3E%3C/svg%3E"
+      href="./icon.svg"
+      type="image/svg+xml"
     />
     <title>Skylance · Operation Iron Rail</title>
     <style>
@@ -155,6 +162,13 @@ const html = `<!doctype html>
     </div>
     <div id="ui"></div>
     <script>${inlineJS}</script>
+    <script>
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function () {});
+        });
+      }
+    </script>
   </body>
 </html>
 `
@@ -163,4 +177,7 @@ const outPath = resolve(root, 'index.html')
 writeFileSync(outPath, html, 'utf8')
 mkdirSync(resolve(root, 'dist'), { recursive: true })
 writeFileSync(resolve(root, 'dist', 'index.html'), html, 'utf8')
-console.log(`Built single deploy-ready ${outPath} & dist/index.html (${(Buffer.byteLength(html, 'utf8') / 1024 / 1024).toFixed(2)} MB)`)
+for (const asset of ['manifest.webmanifest', 'sw.js', 'icon.svg']) {
+  writeFileSync(resolve(root, 'dist', asset), readFileSync(resolve(root, asset)))
+}
+console.log(`Built single deploy-ready ${outPath} & dist/index.html + PWA assets (${(Buffer.byteLength(html, 'utf8') / 1024 / 1024).toFixed(2)} MB)`)
