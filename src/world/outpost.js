@@ -274,12 +274,10 @@ export function outpost(scene, obstacles) {
   }
   for (let i = 0; i < length; i += 1.5) {
     const v = track(i),
-      d = track(i + 1.5).sub(v),
-      g = group(staticParts, ...v.toArray())
-    g.rotation.y = Math.atan2(-d.x, -d.z)
-    box(g, timber, 0, -0.19, 0, 3, 0.16, 0.34)
-    for (let s of [-1, 1]) box(g, 0x4a4342, s * 0.97, -0.034, -0.75, 0.105, 0.16, 1.58)
+      d = track(i + 1.5).sub(v)
     if ((v.z < -232 && v.z > -328) || v.x > 94) {
+      const g = group(staticParts, ...v.toArray())
+      g.rotation.y = Math.atan2(-d.x, -d.z)
       box(g, stone, 0, -0.61, -0.75, 5.8, 0.67, 1.62)
       if (i % 9 === 0) {
         box(g, stone, 0, -6, 0, 4, 11, 2.25)

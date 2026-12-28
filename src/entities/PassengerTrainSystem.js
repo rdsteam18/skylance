@@ -15,24 +15,26 @@ const STOP_DURATION = 25.0
 export class PassengerTrainSystem {
   constructor(scene) {
     this.scene = scene
-    // Dedicated elevated loop avoiding the Operation Iron Rail main track
+    // Dedicated loop routing cleanly around Firstia Town & Plaza (no building overlaps)
     const pts = [
-      V(-12, 0.6, 74),
-      V(-46, 2.2, 12),
+      V(-12, 0.6, 132),
+      V(-56, 0.6, 128),
+      V(-102, 0.6, 20),
       V(-72, 1.2, -135),
-      V(-12, 2.4, -155),
+      V(-12, 1.8, -155),
       V(68, 0.8, -85),
-      V(56, 2.0, 26),
+      V(74, 0.8, 42),
+      V(48, 0.6, 128),
     ]
-    for (const p of pts) p.y = Math.max(floorAt(p.x, p.z) + 0.55, 0.8)
-    this.curve = new T.CatmullRomCurve3(pts, true, 'catmullrom', 0.4)
+    for (const p of pts) p.y = Math.max(floorAt(p.x, p.z) + 0.38, 0.6)
+    this.curve = new T.CatmullRomCurve3(pts, true, 'catmullrom', 0.35)
     this.length = this.curve.getLength()
 
     // Locate station parameters along the closed spline (0..1)
     this.stops = [
-      { t: 0.0, name: 'Firstia Outpost' },
-      { t: 0.34, name: 'Aetherwind Timber Mill' },
-      { t: 0.68, name: 'Tidewatch Harbor' },
+      { t: 0.0, name: 'Firstia Grand Town' },
+      { t: 0.39, name: 'Aetherwind Timber Mill' },
+      { t: 0.66, name: 'Tidewatch Harbor' },
     ]
     this.t = 0.0
     this.speed = 0

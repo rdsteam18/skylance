@@ -4,7 +4,7 @@ import { buildEnterableHouse } from './ArchitectureBuilder.js'
 import { floorAt } from './terrain.js'
 
 export const VILLAGE_STATIONS = Object.freeze([
-  { id: 'firstia', name: 'Firstia Grand Town', x: -12, z: 74 },
+  { id: 'firstia', name: 'Firstia Grand Town', x: -12, z: 132 },
   { id: 'aetherwind', name: 'Aetherwind Timber Mill', x: -72, z: -135 },
   { id: 'tidewatch', name: 'Tidewatch Harbor', x: 68, z: -85 },
 ])
@@ -88,43 +88,34 @@ export function buildRegionalVillages(scene, blocks) {
   box(smithy, 0x282a2e, 1.2, 0.55, 0.6, 0.75, 0.9, 1.35) // anvil
   animProps.push({ type: 'forge', obj: forgeFire })
 
-  // 20 Distinct Enterable Buildings in Firstia Grand Town
+  // 20 Distinct Enterable Buildings in Firstia Grand Town (clear of outpost, fountain & rail)
   const firstiaPlan = [
-    // Inner Boulevard & Plaza Front
-    [-16.2, 75.5, PI * 0.5, 'firstia_cottage', 'cottage'],
-    [16.5, 54.0, -PI * 0.5, 'east_lodge', 'family'],
+    // West Market & Outer Boulevard
+    [-48.0, 70.0, PI * 0.5, 'firstia_cottage', 'cottage'],
+    [23.5, 52.0, -PI * 0.5, 'east_lodge', 'family'],
     [-36.5, 56.0, PI * 0.5, 'firstia_shop_1', 'shop'],
     [-36.5, 70.0, PI * 0.5, 'firstia_shop_2', 'shop'],
     [-36.5, 84.0, PI * 0.5, 'firstia_townhouse_1', 'townhouse'],
     [-36.5, 98.0, PI * 0.5, 'firstia_cottage_2', 'cottage'],
     // East Residential Quarter
-    [19.5, 68.0, -PI * 0.5, 'firstia_shop_3', 'shop'],
-    [19.5, 90.0, -PI * 0.5, 'firstia_family_2', 'family'],
-    [34.5, 56.0, -PI * 0.5, 'firstia_townhouse_2', 'townhouse'],
-    [34.5, 72.0, -PI * 0.5, 'firstia_cottage_3', 'cottage'],
-    [34.5, 88.0, -PI * 0.5, 'firstia_manor_east', 'manor'],
+    [48.0, 48.0, -PI * 0.5, 'firstia_shop_3', 'shop'],
+    [24.0, 92.0, -PI * 0.5, 'firstia_family_2', 'family'],
+    [36.0, 56.0, -PI * 0.5, 'firstia_townhouse_2', 'townhouse'],
+    [36.0, 72.0, -PI * 0.5, 'firstia_cottage_3', 'cottage'],
+    [38.0, 88.0, -PI * 0.5, 'firstia_manor_east', 'manor'],
     // South Gate Residential Row
-    [-22.0, 106.0, 0, 'firstia_family_3', 'family'],
-    [-8.0, 108.0, 0, 'firstia_cottage_4', 'cottage'],
-    [8.0, 108.0, 0, 'firstia_townhouse_3', 'townhouse'],
-    [22.0, 106.0, 0, 'firstia_cottage_5', 'cottage'],
+    [-22.0, 120.0, 0, 'firstia_family_3', 'family'],
+    [-8.0, 120.0, 0, 'firstia_cottage_4', 'cottage'],
+    [8.0, 120.0, 0, 'firstia_townhouse_3', 'townhouse'],
+    [22.0, 120.0, 0, 'firstia_cottage_5', 'cottage'],
     // North Hill & Craftsman Quarter
-    [-44.0, 40.0, 0, 'firstia_manor_north', 'manor'],
-    [-26.0, 38.0, 0, 'firstia_family_4', 'family'],
-    [22.0, 36.0, 0, 'firstia_townhouse_4', 'townhouse'],
-    [38.0, 38.0, 0, 'firstia_cottage_6', 'cottage'],
+    [-44.0, 38.0, 0, 'firstia_manor_north', 'manor'],
+    [-26.0, 36.0, 0, 'firstia_family_4', 'family'],
+    [22.0, 34.0, 0, 'firstia_townhouse_4', 'townhouse'],
+    [38.0, 34.0, 0, 'firstia_cottage_6', 'cottage'],
     [52.0, 62.0, -PI * 0.5, 'firstia_river_lodge', 'family'],
   ]
   for (const [x, z, a, id, bp] of firstiaPlan) place(x, z, a, id, bp)
-
-  // Grand Railway Terminal Platform canopy in Firstia
-  const term = group(scene, 13, floorAt(13, 72), 72)
-  box(term, 0x625a54, 0, 0.25, 0, 6.2, 0.5, 22)
-  box(term, 0x3b4958, 0, 4.15, 0, 6.8, 0.22, 23)
-  for (const sz of [-9, -3, 3, 9]) {
-    cyl(term, 0x4b3b2c, -2.5, 2.15, sz, 0.14, 0.16, 4.0, 8)
-    cyl(term, 0x4b3b2c, 2.5, 2.15, sz, 0.14, 0.16, 4.0, 8)
-  }
 
   // =========================================================================
   // 2. AETHERWIND TIMBER MILL (7 Cedar Enterable Buildings + Waterwheel)

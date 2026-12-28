@@ -178,7 +178,7 @@ async function main() {
   // Second scheduled Passenger Express Train ("The Frontier Line") + multi-species alpha-cutout trees
   const express = (game.express = new PassengerTrainSystem(scene))
   game.spatialPlanner = new WorldSpatialPlanner()
-  buildRailwayNetwork(scene)
+  buildRailwayNetwork(scene, express.curve)
   buildHeroTrees(scene)
   const arenas = buildRegionalArenas(scene)
   game.eclipseMonoliths = arenas.monoliths

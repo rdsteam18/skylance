@@ -79,13 +79,15 @@ function raster(blocks) {
   path(line, 1.3, '#eee', [1, 3])
   // Frontier Express passenger railway connecting all 3 villages
   const expr = [
-    [-12, 74],
-    [-42, -30],
+    [-12, 132],
+    [-56, 128],
+    [-102, 20],
     [-72, -135],
-    [0, -110],
+    [-12, -155],
     [68, -85],
-    [28, -5],
-    [-12, 74],
+    [74, 42],
+    [48, 128],
+    [-12, 132],
   ]
   path(expr, 2.4, '#1c2430')
   path(expr, 1.1, '#ffd568', [2, 3])
