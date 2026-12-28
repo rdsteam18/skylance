@@ -15,6 +15,7 @@ import { graphics } from './core/graphics.js'
 import { WeatherSystem } from './core/weather.js'
 import { TerrainBVH, setActiveBVH } from './world/bvh.js'
 import { layout, hud } from './ui/hud.js'
+import { MobileHUD } from './ui/MobileHUD.js'
 import { landscape } from './world/terrain.js'
 import { outpost } from './world/outpost.js'
 import { atmosphere } from './shaders/sky.js'
@@ -220,6 +221,29 @@ async function main() {
   const input = (game.input = new Input(canvas, sound, (k, v) => game.action(k, v)))
   input.yaw = game.yaw
   const draw = hud(game, () => gfx.apply(), debug)
+  // Attach MobileHUD on touch devices (leaves desktop HUD & keyboard 100% untouched)
+  let mobileHud = null
+  let lastMiniDraw = 0
+  const lookBuf = { x: 0, y: 0 }
+  if (touch) {
+    document.body.classList.add('mobile-hud')
+    mobileHud = game.mobileHud = new MobileHUD({
+      on: {
+        attack: () => game.attack(),
+        jump: () => game.action('Space', true),
+        dodge: () => game.action('KeyR', true),
+        parry: (down) => { game.a.guard = down ? 99 : 0 },
+        interact: () => game.interact(),
+        weapon: (i) => { game.weapons?.equip(i); sound.play('latch') },
+        food: () => game.loot?.eat?.(game),
+        tool: (name) => {
+          if (name === 'Map') game.menu('map')
+          else if (name === 'Drone') game.action('KeyC')
+          else if (name === 'Settings') game.menu('settings')
+        },
+      },
+    })
+  }
   addEventListener('resize', gfx.resize)
   // Auto-request landscape fullscreen on first touch on mobile devices
   if (touch) {
@@ -279,6 +303,49 @@ async function main() {
     westVillage.update(dt, game.pos)
     weapons.preUpdate()
     weapons.update(dt)
+    if (mobileHud) {
+      mobileHud.takeLook(lookBuf)
+      if (lookBuf.x || lookBuf.y) {
+        input.yaw -= lookBuf.x * 0.0055
+        input.pitch = Math.max(-0.55, Math.min(1.1, input.pitch + lookBuf.y * 0.0045))
+      }
+      const mode = game.ride?.id || 'foot'
+      mobileHud.setMode(mode)
+      const k = input.keys
+      if (mode === 'foot') {
+        k.KeyW = mobileHud.move.y > 0.2
+        k.KeyS = mobileHud.move.y < -0.2
+        k.KeyA = mobileHud.move.x < -0.2
+        k.KeyD = mobileHud.move.x > 0.2
+        k.ShiftLeft = !!mobileHud.move.sprint
+      } else {
+        k.KeyW = !!mobileHud.drive.gas
+        k.KeyS = !!mobileHud.drive.brake
+        k.KeyA = mobileHud.drive.steer < 0
+        k.KeyD = mobileHud.drive.steer > 0
+      }
+      mobileHud.setStats(game.hp / game.maxHp, game.stamina / 100)
+      mobileHud.setQuest(
+        missionDirector.act === 3 ? 'ACT 3' : missionDirector.act === 2 ? 'ACT 2' : 'ACT 1',
+        missionDirector.act >= 2 ? missionDirector.objective : game.objective,
+      )
+      const h = Math.floor(dayNight.hour) % 24
+      const m = Math.floor((dayNight.hour % 1) * 60)
+      mobileHud.setClock(h, m)
+      mobileHud.setHeading(-game.cam.yaw)
+      mobileHud.setWeapon(weapons.index)
+      mobileHud.setInteract(game.hint || null)
+      if (now - lastMiniDraw > 66) {
+        lastMiniDraw = now
+        const src = document.getElementById('minimap')
+        if (src && src.width > 0) {
+          mobileHud.drawMinimap((ctx, size) => {
+            ctx.clearRect(0, 0, size, size)
+            ctx.drawImage(src, 0, 0, size, size)
+          })
+        }
+      }
+    }
     polish.update(dt, camera, game)
     // Ambient day/night soundscape (crickets, distant wolf howl, dawn birds)
     game.ambientTimer -= dt

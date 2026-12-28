@@ -1247,3 +1247,19 @@ body,
     display: none;
   }
 }
+
+/* When MobileHUD is active on touch devices, hide old desktop HUD widgets cleanly */
+body.mobile-hud #identity,
+body.mobile-hud #quest,
+body.mobile-hud #compass,
+body.mobile-hud #clock,
+body.mobile-hud #radar,
+body.mobile-hud #weaponBar,
+body.mobile-hud #skills,
+body.mobile-hud #mobile,
+body.mobile-hud #shortcuts,
+body.mobile-hud #kit,
+body.mobile-hud #prompt,
+body.mobile-hud #stick {
+  display: none !important;
+}
