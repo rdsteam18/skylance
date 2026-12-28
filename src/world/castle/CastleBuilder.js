@@ -8,6 +8,7 @@ import {
   TOWERS,
   GATEHOUSE,
   ROOMS,
+  DOORS,
   DUNGEON,
   FOUNTAIN,
   TRAINING_YARD,
@@ -23,9 +24,12 @@ const MAT_GRASS = 0x4e6c3f
 const MAT_WOOD = 0x7a5436
 const MAT_CARPET = 0x8b1e29
 const MAT_WATER = 0x26485c
+const MAT_GOLD = 0xd4a442
+const MAT_IRON = 0x2d3238
 
 export class CastleBuilder {
   grid = new CastleSpatialGrid()
+  floors = []
   _geometries = []
   _materials = []
 
@@ -51,12 +55,17 @@ export class CastleBuilder {
     this.woodMat = this._mat(MAT_WOOD, 0.8)
     this.carpetMat = this._mat(MAT_CARPET, 0.92)
     this.waterMat = this._mat(MAT_WATER, 0.15, 0.25)
+    this.goldMat = this._mat(MAT_GOLD, 0.35, 0.8)
+    this.ironMat = this._mat(MAT_IRON, 0.45, 0.7)
+    this.torchMat = new T.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xff9d2e, emissiveIntensity: 2.2 })
+    this._materials.push(this.torchMat)
 
     this._buildGroundAndMoat()
     this._buildOuterWallsAndBattlements()
     this._buildTowersWithSpiralStairs()
     this._buildGatehouseAndBridge()
     this._buildRooms()
+    this._buildDoorFrames()
     this._buildDungeonBasement()
     this._buildConnectingRoad()
   }
@@ -82,6 +91,10 @@ export class CastleBuilder {
     return m
   }
 
+  _addFloor(x, z, sx, sz, topY) {
+    this.floors.push([x - sx * 0.5, z - sz * 0.5, x + sx * 0.5, z + sz * 0.5, topY])
+  }
+
   _buildGroundAndMoat() {
     // Inner courtyard grass slab
     this._box(0, -0.3, 0, OUTER_WALL.x1 * 2, 0.35, OUTER_WALL.z1 * 2, this.grassMat, false)
@@ -102,6 +115,12 @@ export class CastleBuilder {
     fm.position.set(FOUNTAIN.x, 0.45, FOUNTAIN.z)
     fm.receiveShadow = true
     this.group.add(fm)
+    // Fountain glowing water basin
+    const wg = new T.CylinderGeometry(FOUNTAIN.r - 0.35, FOUNTAIN.r - 0.35, 0.18, 20)
+    this._geometries.push(wg)
+    const wm = new T.Mesh(wg, this.waterMat)
+    wm.position.set(FOUNTAIN.x, 0.86, FOUNTAIN.z)
+    this.group.add(wm)
     // Training yard sand pad
     const ty = TRAINING_YARD
     this._box((ty.x0 + ty.x1) * 0.5, 0.04, (ty.z0 + ty.z1) * 0.5, ty.x1 - ty.x0, 0.12, ty.z1 - ty.z0, this.pathMat, false)
@@ -142,13 +161,19 @@ export class CastleBuilder {
       const topM = new T.Mesh(topG, this.stoneMat)
       topM.position.set(tw.x, tw.h + 0.4, tw.z)
       this.group.add(topM)
+      this._addFloor(tw.x, tw.z, tw.r * 2.1, tw.r * 2.1, tw.h + 1.0)
+      // Glowing corner beacon brazier atop each tower
+      this._box(tw.x, tw.h + 1.0, tw.z, 0.9, 0.65, 0.9, this.ironMat, false)
+      this._box(tw.x, tw.h + 1.65, tw.z, 0.6, 0.55, 0.6, this.torchMat, false)
       // Exterior wooden spiral stair steps climbing to rampart top (y: 0 -> 8)
       const steps = 16
       for (let i = 0; i < steps; i++) {
         const ang = (i / steps) * Math.PI * 2
         const sx = tw.x + Math.cos(ang) * (tw.r + 1.2)
         const sz = tw.z + Math.sin(ang) * (tw.r + 1.2)
-        this._box(sx, (i / steps) * 8.0, sz, 1.8, 0.35, 1.1, this.woodMat)
+        const sy = (i / steps) * 8.0
+        this._box(sx, sy, sz, 1.8, 0.35, 1.1, this.woodMat, false)
+        this._addFloor(sx, sz, 2.0, 1.35, sy + 0.35)
       }
     }
   }
@@ -158,8 +183,50 @@ export class CastleBuilder {
     this._box(-5.2, 0, 58, 3.2, 10.5, 5.2, this.darkMat)
     this._box(5.2, 0, 58, 3.2, 10.5, 5.2, this.darkMat)
     this._box(0, 6.2, 58, 13.6, 4.2, 5.2, this.darkMat)
+    // Raised iron portcullis bars above the archway
+    for (let px = -2.4; px <= 2.4; px += 0.8) {
+      this._box(px, 4.6, 56, 0.14, 1.9, 0.14, this.ironMat, false)
+    }
+    // Glowing gatehouse braziers
+    for (const sx of [-5.2, 5.2]) {
+      this._box(sx, 0, 62.0, 0.9, 1.5, 0.9, this.ironMat, false)
+      this._box(sx, 1.5, 62.0, 0.55, 0.5, 0.55, this.torchMat, false)
+    }
     // Wooden & iron drawbridge spanning the south moat (z: 57 -> 69)
-    this._box(0, 0.08, 63, GATEHOUSE.width, 0.42, 12.6, this.woodMat)
+    this._box(0, 0.08, 63, GATEHOUSE.width, 0.42, 12.6, this.woodMat, false)
+    this._addFloor(0, 63, GATEHOUSE.width, 12.6, 0.5)
+  }
+
+  _wallWithDoors(axis, fixed, from, to, y, h, thick) {
+    const cuts = DOORS.filter(
+      (d) =>
+        d.axis === axis &&
+        Math.abs((axis === 'x' ? d.z : d.x) - fixed) < 0.8 &&
+        (axis === 'x' ? d.x : d.z) > from &&
+        (axis === 'x' ? d.x : d.z) < to,
+    ).sort((a, b) => (axis === 'x' ? a.x - b.x : a.z - b.z))
+    let cur = from
+    for (const d of cuts) {
+      const c = axis === 'x' ? d.x : d.z
+      const a = Math.max(cur, c - d.w * 0.5)
+      const b = Math.min(to, c + d.w * 0.5)
+      if (a - cur > 0.15) {
+        const mid = (cur + a) * 0.5
+        if (axis === 'x') this._box(mid, y, fixed, a - cur, h, thick, this.stoneMat)
+        else this._box(fixed, y, mid, thick, h, a - cur, this.stoneMat)
+      }
+      // Header lintel above doorway so opening is walkable!
+      if (h > d.h + 0.1) {
+        if (axis === 'x') this._box(c, y + d.h, fixed, b - a, h - d.h, thick, this.stoneMat)
+        else this._box(fixed, y + d.h, c, thick, h - d.h, b - a, this.stoneMat)
+      }
+      cur = b
+    }
+    if (to - cur > 0.15) {
+      const mid = (cur + to) * 0.5
+      if (axis === 'x') this._box(mid, y, fixed, to - cur, h, thick, this.stoneMat)
+      else this._box(fixed, y, mid, thick, h, to - cur, this.stoneMat)
+    }
   }
 
   _buildRooms() {
@@ -168,23 +235,25 @@ export class CastleBuilder {
       const cz = (r.z0 + r.z1) * 0.5
       const w = r.x1 - r.x0
       const d = r.z1 - r.z0
-      // Interior floor slab
-      this._box(cx, 0, cz, w, r.floorY, d, this.floorMat)
-      // Outer shell wall pillars (leaving wide south doorway clear to enter!)
+      // Interior floor slab (walkable)
+      this._box(cx, 0, cz, w, r.floorY, d, this.floorMat, false)
+      this._addFloor(cx, cz, w, d, r.floorY)
+      // Structural walls split cleanly around all connected DOORS openings
       const wt = 0.65
-      this._box(cx, r.floorY, r.z0, w, r.h, wt, this.stoneMat)
-      this._box(r.x0, r.floorY, cz, wt, r.h, d, this.stoneMat)
-      this._box(r.x1, r.floorY, cz, wt, r.h, d, this.stoneMat)
-      const doorW = r.id === 'throne' ? 4.4 : 2.8
-      const sideW = (w - doorW) * 0.5
-      this._box(r.x0 + sideW * 0.5, r.floorY, r.z1, sideW, r.h, wt, this.stoneMat)
-      this._box(r.x1 - sideW * 0.5, r.floorY, r.z1, sideW, r.h, wt, this.stoneMat)
-      // Red velvet carpet runner inside Grand Throne Hall
+      this._wallWithDoors('x', r.z0, r.x0, r.x1, r.floorY, r.h, wt)
+      this._wallWithDoors('x', r.z1, r.x0, r.x1, r.floorY, r.h, wt)
+      this._wallWithDoors('z', r.x0, r.z0, r.z1, r.floorY, r.h, wt)
+      this._wallWithDoors('z', r.x1, r.z0, r.z1, r.floorY, r.h, wt)
+      // Grand Throne Hall interior details
       if (r.id === 'throne') {
         this._box(0, r.floorY + 0.02, -14, 4.6, 0.06, 44, this.carpetMat, false)
-        // Raised throne dais
-        this._box(0, r.floorY, -34, 8, 1.1, 5.5, this.darkMat)
-        // 6 marble pillars lining the hall
+        // Raised throne dais (walkable) + Golden Royal Throne
+        this._box(0, r.floorY, -34, 8, 1.1, 5.5, this.darkMat, false)
+        this._addFloor(0, -34, 8, 5.5, r.floorY + 1.1)
+        this._box(0, r.floorY + 1.1, -35.2, 2.2, 2.6, 0.55, this.goldMat)
+        this._box(0, r.floorY + 1.1, -34.2, 2.2, 0.85, 1.5, this.carpetMat)
+        for (const sx of [-1.05, 1.05]) this._box(sx, r.floorY + 1.1, -34.2, 0.35, 1.25, 1.6, this.goldMat)
+        // 6 marble pillars + warm glowing torch sconces lining the hall
         for (const px of [-7.5, 7.5]) {
           for (const pz of [-24, -12, 0]) {
             const pg = new T.CylinderGeometry(0.65, 0.72, r.h, 12)
@@ -193,7 +262,32 @@ export class CastleBuilder {
             pm.position.set(px, r.floorY + r.h * 0.5, pz)
             pm.castShadow = true
             this.group.add(pm)
+            this._box(px + (px < 0 ? 0.85 : -0.85), r.floorY + 3.2, pz, 0.32, 0.55, 0.32, this.torchMat, false)
           }
+        }
+      }
+    }
+  }
+
+  _buildDoorFrames() {
+    for (const d of DOORS) {
+      if (d.kind === 'portcullis') continue
+      const mat = d.kind === 'secret' ? this.goldMat : d.kind === 'locked' ? this.ironMat : this.woodMat
+      const half = d.w * 0.5
+      if (d.axis === 'x') {
+        this._box(d.x - half, 0.2, d.z, 0.28, d.h, 0.85, this.darkMat, false)
+        this._box(d.x + half, 0.2, d.z, 0.28, d.h, 0.85, this.darkMat, false)
+        this._box(d.x, d.h + 0.15, d.z, d.w + 0.56, 0.32, 0.9, this.darkMat, false)
+        // Hinged open wooden door leaf swung cleanly to the side so player walks straight through
+        if (d.kind === 'hinged') {
+          this._box(d.x - half + 0.18, 0.25, d.z + d.w * 0.42, 0.16, d.h - 0.15, d.w * 0.48, mat, false)
+        }
+      } else {
+        this._box(d.x, 0.2, d.z - half, 0.85, d.h, 0.28, this.darkMat, false)
+        this._box(d.x, 0.2, d.z + half, 0.85, d.h, 0.28, this.darkMat, false)
+        this._box(d.x, d.h + 0.15, d.z, 0.9, 0.32, d.w + 0.56, this.darkMat, false)
+        if (d.kind === 'hinged') {
+          this._box(d.x + d.w * 0.42, 0.25, d.z - half + 0.18, d.w * 0.48, d.h - 0.15, 0.16, mat, false)
         }
       }
     }
@@ -201,14 +295,30 @@ export class CastleBuilder {
 
   _buildDungeonBasement() {
     const d = DUNGEON
-    this._box((d.x0 + d.x1) * 0.5, d.floorY, (d.z0 + d.z1) * 0.5, d.x1 - d.x0, 0.4, d.z1 - d.z0, this.darkMat)
-    // Escape tunnel exit marker west of moat
+    this._box((d.x0 + d.x1) * 0.5, d.floorY, (d.z0 + d.z1) * 0.5, d.x1 - d.x0, 0.4, d.z1 - d.z0, this.darkMat, false)
+    // Escape tunnel exit archway & glowing lantern marker west of moat
     this._box(d.exitX, 0, d.exitZ, 4.5, 3.2, 4.5, this.darkMat)
+    this._box(d.exitX + 2.35, 1.4, d.exitZ, 0.35, 0.5, 0.5, this.torchMat, false)
   }
 
   _buildConnectingRoad() {
     // Straight stone road connecting south castle drawbridge (z=-152) to north gate of 31-house village (z=-120)
     this._box(0, 0.02, 84, 7.5, 0.14, 32, this.pathMat, false)
+  }
+
+  groundAt(worldX, worldZ, worldFeet) {
+    const lx = worldX - this.origin.x
+    const lz = worldZ - this.origin.z
+    if (Math.abs(lx) > 72 || Math.abs(lz) > 78) return -Infinity
+    const feet = worldFeet - this.baseY
+    let best = -Infinity
+    for (let i = 0; i < this.floors.length; i++) {
+      const f = this.floors[i]
+      if (lx >= f[0] && lx <= f[2] && lz >= f[1] && lz <= f[3] && f[4] <= feet + 0.75 && f[4] > best) {
+        best = f[4]
+      }
+    }
+    return best === -Infinity ? -Infinity : best + this.baseY
   }
 
   collide(worldPos) {
