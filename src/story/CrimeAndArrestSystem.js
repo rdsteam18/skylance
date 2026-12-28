@@ -8,9 +8,12 @@ const RING_MAX = 38
 const NEARBY_RANGE = 4.5
 const ATTACK_RANGE = 3.0
 const BASE_DMG = 10
-const OFFICER_MAX_HP = 45
+const OFFICER_MAX_HP = 130
 const SLOW_MO_DURATION = 1.6
 const SLOW_MO_SCALE = 0.25
+const DRAG_STAGE1_END = 1.5
+const DRAG_STAGE2_END = 5.5
+const DRAG_STAGE3_END = 7.0
 const BUSTED_BANNER = 'BUSTED — ARRESTED BY THE ROYAL ARMY'
 
 const PIP_CALLOUTS = {
@@ -77,6 +80,8 @@ export class CrimeAndArrestSystem {
       crest: new THREE.BoxGeometry(0.08, 0.18, 0.32),
       shield: new THREE.BoxGeometry(0.44, 0.66, 0.08),
       spear: new THREE.CylinderGeometry(0.032, 0.032, 2.2, 6),
+      hpBg: new THREE.PlaneGeometry(0.84, 0.12),
+      hpFill: new THREE.PlaneGeometry(0.78, 0.07),
     }
 
     this._mats = {
@@ -86,6 +91,8 @@ export class CrimeAndArrestSystem {
       crimson: new THREE.MeshStandardMaterial({ color: 0x9e1b24, roughness: 0.85, metalness: 0.05 }),
       skin: new THREE.MeshStandardMaterial({ color: 0xd2a684, roughness: 0.8, metalness: 0.0 }),
       gold: new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.32, metalness: 0.85 }),
+      hpBg: new THREE.MeshBasicMaterial({ color: 0x11161d, side: THREE.DoubleSide }),
+      hpFill: new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide }),
     }
   }
 
@@ -125,6 +132,18 @@ export class CrimeAndArrestSystem {
     spear.rotation.x = 0.18
     root.add(spear)
 
+    // Floating World-Space HP Bar (shown once damaged)
+    const hpBar = new THREE.Group()
+    hpBar.position.set(0, 2.38, 0)
+    hpBar.visible = false
+    const bg = new THREE.Mesh(g.hpBg, m.hpBg)
+    const fill = new THREE.Mesh(g.hpFill, m.hpFill)
+    fill.position.z = 0.01
+    hpBar.add(bg, fill)
+    hpBar.userData.fill = fill
+    root.add(hpBar)
+    root.userData.hpBar = hpBar
+
     return root
   }
 
@@ -155,7 +174,7 @@ export class CrimeAndArrestSystem {
       mesh.rotation.y = Math.atan2(cx - x, cz - z)
       this.group.add(mesh)
 
-      this.officers.push({
+      const o = {
         mesh,
         x,
         y,
@@ -166,7 +185,9 @@ export class CrimeAndArrestSystem {
         atkCooldown: 0.6 + Math.random() * 0.8,
         alive: true,
         phase: Math.random() * Math.PI * 2,
-      })
+      }
+      this.officers.push(o)
+      this._registerOfficer(o)
     }
     this._ownsSquad = true
   }
@@ -399,6 +420,8 @@ export class CrimeAndArrestSystem {
     this.timeScale = 1
     this.flashOn = false
     this._captureFinalized = false
+    this._dragElapsed = 0
+    this.dragStage = null
     this._clearStandaloneSquad()
 
     if (game) {
@@ -437,9 +460,44 @@ export class CrimeAndArrestSystem {
     }
 
     if (this.state === 'MANHUNT' && this.officers.length > 0 && aliveLeft === 0) {
-      this.clear(game, 'PIP: "Every ambush officer is down! Heat cleared — stay sharp!"')
+      game?.economy?.earn?.(150, game, 'Ambush squad defeated')
+      if (game) game.shards = (game.shards || 0) + 20
+      this.clear(game, 'PIP: "You defeated the entire squad! +150 Gold, +20 Shards! Heat cleared!"')
     }
     return hits
+  }
+
+  _registerOfficer(o) {
+    const reg = this._activeGame?.combatRegistry
+    if (!reg?.register) return
+    reg.register({
+      kind: 'arrest_officer',
+      radius: 0.72,
+      isAlive: () => o.alive,
+      getPos: () => o.mesh.position,
+      takeDamage: ({ amount, hitPoint, game: g }) => {
+        if (!o.alive) return
+        o.hp -= amount
+        const bar = o.mesh?.userData?.hpBar
+        if (bar) {
+          bar.visible = true
+          const ratio = Math.max(0.02, o.hp / o.maxHp)
+          bar.userData.fill.scale.x = ratio
+          bar.userData.fill.position.x = -0.39 * (1 - ratio)
+        }
+        g?.sound?.play?.('hit')
+        g?.dmgPopup?.(hitPoint, String(Math.round(amount)), 'hit')
+        if (o.hp <= 0) {
+          o.alive = false
+          if (o.mesh) this.group.remove(o.mesh)
+          if (this.state === 'MANHUNT' && this.officers.every((x) => !x.alive)) {
+            g?.economy?.earn?.(150, g, 'Ambush squad defeated')
+            if (g) g.shards = (g.shards || 0) + 20
+            this.clear(g, 'PIP: "You defeated the entire squad! +150 Gold, +20 Shards!"')
+          }
+        }
+      },
+    })
   }
 
   _updateStandaloneSquad(dt, time, game) {
@@ -488,7 +546,9 @@ export class CrimeAndArrestSystem {
       o.y = safeGroundY(o.x, o.z, py)
       const bob = dist > 2.2 ? Math.abs(Math.sin(time * 8 + o.phase)) * 0.08 : 0
       o.mesh.position.set(o.x, o.y + bob, o.z)
-      o.mesh.rotation.y = Math.atan2(dx,dz)
+      o.mesh.rotation.y = Math.atan2(dx, dz)
+      const hpBar = o.mesh?.userData?.hpBar
+      if (hpBar?.visible && game?.cam?.camera) hpBar.lookAt(game.cam.camera.position)
       if(monster){
         o.atkCooldown-=dt
         if(dist<2.7 && o.atkCooldown<=0){
@@ -517,6 +577,7 @@ export class CrimeAndArrestSystem {
   }
 
   update(dt, time, game) {
+    this._activeGame = game
     const step = Math.min(Math.max(dt || 0, 0), 0.1)
 
     if (this.bannerTimer > 0) {
@@ -524,9 +585,65 @@ export class CrimeAndArrestSystem {
     }
 
     if (this.state === 'CAPTURING') {
+      // 3-Stage Physical Capture & Two-Officer Drag-to-Jail Sequence
+      this._dragElapsed = (this._dragElapsed || 0) + step
       this.slowMoTimer = Math.max(0, this.slowMoTimer - step)
       this._syncKarmaHud(true)
-      if (this.slowMoTimer <= 0) {
+      const pPos = game?.pos
+      const root = game?.hero?.hunter?.root || game?.hero?.root
+      if (pPos && this._dragElapsed < DRAG_STAGE1_END) {
+        // Stage 1 — Subdued / Kneeling Capture (1.5s)
+        this.dragStage = 'subdued'
+        if (root) root.rotation.x = Math.min(0.42, (this._dragElapsed / DRAG_STAGE1_END) * 0.42)
+      } else if (pPos && this._dragElapsed < DRAG_STAGE2_END) {
+        // Stage 2 — Two-Officer Physical Drag March (4.0s)
+        if (this.dragStage !== 'drag') {
+          this.dragStage = 'drag'
+          game?.say?.('Pip: "Hang on! They’re dragging you toward Bastion Prison! Look for a loose wall or key inside!"', 4.5)
+        }
+        const prison = game?.prisonSystem?.origin || { x: -220, z: -220 }
+        const tx = prison.x - 27,
+          tz = prison.z + 8
+        const dx = tx - pPos.x,
+          dz = tz - pPos.z
+        const d = Math.hypot(dx, dz) || 1
+        const marchSpd = Math.min(4.8, d * 0.85)
+        const nx = pPos.x + (dx / d) * marchSpd * step
+        const nz = pPos.z + (dz / d) * marchSpd * step
+        const ny = safeGroundY(nx, nz, pPos.y)
+        pPos.set(nx, ny, nz)
+        game?.state?.relocate?.(pPos)
+        if (root) root.rotation.x = 0.49 // ~28 deg slumped forward
+        const escorts = this._getActiveOfficers(game).filter((o) => o?.alive).slice(0, 2)
+        const yaw = Math.atan2(dx, dz)
+        const rightX = Math.cos(yaw),
+          rightZ = -Math.sin(yaw)
+        escorts.forEach((e, idx) => {
+          const side = idx === 0 ? -0.75 : 0.75
+          e.x = nx + rightX * side
+          e.z = nz + rightZ * side
+          e.y = safeGroundY(e.x, e.z, ny)
+          if (e.mesh) {
+            e.mesh.position.set(e.x, e.y + Math.abs(Math.sin(time * 9 + idx)) * 0.06, e.z)
+            e.mesh.rotation.y = yaw
+          }
+        })
+      } else if (this._dragElapsed < DRAG_STAGE3_END) {
+        // Stage 3 — Tossed into open cell & Iron Door swung shut (90° hinge)
+        if (this.dragStage !== 'cell_lock') {
+          this.dragStage = 'cell_lock'
+          if (root) root.rotation.x = 0
+          game?.sound?.play?.('clang')
+          this._completeCapture(game)
+          if (game?.prisonSystem) {
+            game.prisonSystem.doorOpen = false
+            game.prisonSystem.doorTargetAngle = 0
+          }
+        }
+      } else {
+        this._dragElapsed = 0
+        this.dragStage = null
+        if (root) root.rotation.x = 0
         this._completeCapture(game)
       }
       return
