@@ -36,6 +36,7 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   const before=blocks.length
   foliage=vegetation(vegetationRoot,blocks,profile)
   treeBlocks=blocks.slice(before)
+  game.refreshVegetation?.()
   grass=foliage.grass;grass.frustumCulled=false
   matrices=grass.instanceMatrix.array.slice();colors=grass.instanceColor.array.slice()
   status.trees=foliage.trees;status.totalTrees=foliage.totalTrees

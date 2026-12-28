@@ -52,6 +52,11 @@ export const box = (p, c, x, y, z, w, h, d) => shape(p, unit, c, x, y, z, w, h, 
 export const gem = (p, c, x, y, z, w, h = w, d = w) => shape(p, rock, c, x, y, z, w, h, d)
 export const ball = (p, c, x, y, z, w, h = w, d = w) => shape(p, oval, c, x, y, z, w, h, d)
 export function cyl(p, c, x, y, z, top, bottom, h, n = 10) {
+  if(bottom===0){
+    const tip='tip/'+n
+    if(!geos.has(tip))geos.set(tip,new T.CylinderGeometry(1,0,1,n))
+    return shape(p,geos.get(tip),c,x,y,z,top,h,top)
+  }
   const r = Math.round((top / bottom) * 100) / 100,
     key = r + '/' + n
   if (!geos.has(key)) geos.set(key, new T.CylinderGeometry(r, 1, 1, n))

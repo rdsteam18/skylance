@@ -178,6 +178,17 @@ export function landscape(scene, obstacles, optimizer) {
         A.multiplyScalar(0.96 + 0.24 * n)
         colors.push(A.r, A.g, A.b)
       }
+      // Remove the terrain skin over the stairwell before BVH construction.
+      if(x<=-254 && x+64>=-259 && z<=-215 && z+64>=-230){
+        const keep=[],idx=g.index.array
+        for(let i=0;i<idx.length;i+=3){
+          const cx=x+32+(p.getX(idx[i])+p.getX(idx[i+1])+p.getX(idx[i+2]))/3
+          const cz=z+32+(p.getZ(idx[i])+p.getZ(idx[i+1])+p.getZ(idx[i+2]))/3
+          if(cx>=-260 && cx<=-254 && cz>=-230 && cz<=-214)continue
+          keep.push(idx[i],idx[i+1],idx[i+2])
+        }
+        g.setIndex(keep)
+      }
       g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
       g.computeVertexNormals()
       if (optimizer) {
@@ -212,7 +223,9 @@ export function landscape(scene, obstacles, optimizer) {
       uv.setXY(i, uv.getX(i), z / 7)
     }
     g.computeVertexNormals()
-    shape(scene, g, mat).castShadow = false
+    const roadMesh=shape(scene,g,mat)
+    roadMesh.castShadow=false
+    if(width===9)chunks.push(roadMesh)
   }
   // Layered silhouettes beyond the playable terrain.
   for (let k = 0; k < 3; k++)
@@ -310,7 +323,10 @@ export function vegetation(scene, obstacles, profile = { grass: 52000, trees: 1 
         )
       }
     }
-    if (s > 1) obstacles.push(new T.Box3(V(x - 0.28, y, z - 0.28), V(x + 0.28, y + 4 * s, z + 0.28)))
+    const radius=.36*s
+    const trunk=new T.Box3(V(x-radius,y-.25,z-radius),V(x+radius,y+4*s,z+radius))
+    trunk.treeRadius=radius
+    obstacles.push(trunk)
   }
   for (let i = 0; i < 900; i++) {
     let x = r(-201, 121),
@@ -332,8 +348,11 @@ export function vegetation(scene, obstacles, profile = { grass: 52000, trees: 1 
       ground(x, z) < -1.1
     )
       continue
-    if (i % 3 === 0)
-      gem(nature, 0x76665c, x, ground(x, z), z, r(0.5, 2.7), r(0.3, 1.75), r(0.9, 2)).rotation.y = i
+    if (i % 3 === 0){
+      const rock=gem(nature,0x76665c,x,ground(x,z),z,r(.5,2.7),r(.3,1.75),r(.9,2))
+      rock.rotation.y=i
+      obstacles.push(new T.Box3().setFromObject(rock,true))
+    }
     else candidates.push([x, z, r(0.51, 1.66), i % 7 < 4 ? 0 : 1 + (i % 3)])
   }
   for (let a of [

@@ -93,7 +93,7 @@ export function buildRegionalArenas(scene) {
 
   // Act 3 Landmark: Rabituza Sky Citadel (Stone & Gold Fortress + Eclipse Summit Arena)
   const cit = BOSS_ARENAS[3]
-  const cy = floorAt(cit.x, cit.z)
+  const cy = floorAt(cit.x, cit.z) - 1.08
   const cg = group(root, cit.x, cy, cit.z)
   // Raised fortress courtyard & deep foundation plinth (zero floating corners)
   cyl(cg, 0x3c3844, 0, -0.5, 0, 22, 24.5, 3.0, 24)

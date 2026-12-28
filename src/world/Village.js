@@ -26,7 +26,7 @@ export class Village {
       const d = h.door;
       const pivot = new THREE.Group();
       pivot.position.set(d.hinge[0], d.hinge[1], d.hinge[2]);
-      const geo = new THREE.BoxGeometry(d.width, 2.3, 0.09).translate(d.width / 2, 1.15, 0);
+      const geo = new THREE.BoxGeometry(d.width, 2.66, 0.09).translate(d.width / 2, 1.33, 0);
       this._geometries.push(geo);
       const leaf = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: d.colour, roughness: 0.7, envMap }));
       leaf.castShadow = true;

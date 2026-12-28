@@ -1,8 +1,10 @@
+import {StaticColliderGrid} from '../../physics/StaticColliderGrid.js'
 // src/world/castle/CastleBuilder.js
 // Stage 2: Royal Castle with walkable perimeter ramparts & 4 corner spiral stairs,
 // Barracks->Dungeon staircase with iron cells & emissive braziers (zero extra PointLights),
 // richly furnished interiors across all 9 rooms, and courtyard gardens/banners/training yard.
 import * as T from 'three'
+import {batch} from '../../core/kit.js'
 import {
   CASTLE_ORIGIN,
   OUTER_WALL,
@@ -40,6 +42,9 @@ const MAT_FOLIAGE_LIGHT = 0x487d3c
 export class CastleBuilder {
   grid = new CastleSpatialGrid()
   floors = []
+  solids = new StaticColliderGrid()
+  _start = new T.Vector3()
+  _end = new T.Vector3()
   _geometries = []
   _geoCache = new Map()
   _materials = []
@@ -94,6 +99,15 @@ export class CastleBuilder {
     this._buildDungeonBasement()
     this._buildCourtyardProps()
     this._buildConnectingRoad()
+    for(const t of TOWERS)for(let j=0;j<6;j++){
+      const a=j*Math.PI/3+Math.PI/6
+      this.solids.round(t.x+5.25*Math.cos(a),t.h,t.z+5.25*Math.sin(a),.42,5.8)
+    }
+    this.solids.build()
+    // Static masonry shares draw calls by material and sector. Keep gate out of batches.
+    this.gate.removeFromParent()
+    batch(this.group,32)
+    this.group.add(this.gate)
   }
 
   _geoBox(sx, sy, sz) {
@@ -125,7 +139,8 @@ export class CastleBuilder {
     m.castShadow = sy > 0.5
     m.receiveShadow = true
     this.group.add(m)
-    if (solid) {
+    if (solid || (sy>=.42 && sy<5 && y>=0 && sx<5 && sz<5 && y<2 && mat!==this.foliageLightMat)) {
+      this.solids.box(x,y,z,sx,sy,sz,rotY)
       const c = Math.abs(Math.cos(rotY))
       const s = Math.abs(Math.sin(rotY))
       const hx = (sx * c + sz * s) * 0.5
@@ -138,18 +153,22 @@ export class CastleBuilder {
   _cyl(x, y, z, rt, rb, h, mat, seg = 12, castShadow = true) {
     const m = new T.Mesh(this._geoCyl(rt, rb, h, seg), mat)
     m.position.set(x, y + h * 0.5, z)
+    if (castShadow && h>=.56 && Math.max(rt,rb)<2 && y<3)
+      this.solids.round(x,y,z,Math.max(rt,rb),h)
     m.castShadow = castShadow
     m.receiveShadow = true
     this.group.add(m)
     return m
   }
 
-  _addFloor(x, z, sx, sz, topY) {
+  _addFloor(x, z, sx, sz, topY, angle=0) {
+    this.solids.slab(x,topY,z,sx,sz,angle)
     this.floors.push([x - sx * 0.5, z - sz * 0.5, x + sx * 0.5, z + sz * 0.5, topY])
   }
 
   // Reusable emissive brazier (ZERO PointLights — WebGL2 safe)
   _buildBrazier(x, y, z, scale = 1, flameMat = this.torchMat) {
+    this.solids.round(x,y,z,.31*scale,1.2*scale)
     this._box(x, y, z, 0.72 * scale, 0.18 * scale, 0.72 * scale, this.ironMat, false)
     this._cyl(x, y + 0.18 * scale, z, 0.16 * scale, 0.24 * scale, 0.72 * scale, this.ironMat, 8, false)
     this._cyl(x, y + 0.88 * scale, z, 0.48 * scale, 0.26 * scale, 0.34 * scale, this.ironMat, 8, false)
@@ -179,6 +198,7 @@ export class CastleBuilder {
   }
 
   _buildFlagPole(x, y, z, h = 5.5, clothMat = this.carpetMat) {
+    this.solids.round(x,y,z,.12,h)
     this._cyl(x, y, z, 0.09, 0.12, h, this.ironMat, 8, false)
     this._box(x, y + h, z, 0.22, 0.24, 0.22, this.goldMat, false)
     this._box(x + 1.1, y + h - 0.9, z, 2.1, 1.15, 0.08, clothMat, false)
@@ -217,10 +237,12 @@ export class CastleBuilder {
     const s = Math.abs(Math.sin(rotY))
     const hx = (w * c + d * s) * 0.5
     const hz = (w * s + d * c) * 0.5
+    this.solids.box(x,y,z,hx*2,h,hz*2)
     this.grid.add([x - hx, y, z - hz, x + hx, y + h, z + hz])
   }
 
   _buildChest(x, y, z, rotY = 0, openGold = false) {
+    this.solids.box(x,y,z,1.54,1.14,.98,rotY)
     const g = new T.Group()
     g.position.set(x, y, z)
     g.rotation.y = rotY
@@ -257,7 +279,7 @@ export class CastleBuilder {
     }
     // Flanking benches
     for (const sx of [-1.95, 1.95]) {
-      this._box(x + sx, y + 0.42, z, 0.6, 0.12, len - 0.8, this.woodMat, false)
+      this._box(x + sx, y + 0.42, z, 0.6, 0.12, len - 0.8, this.woodMat, true)
       for (const lz of [-len * 0.35, len * 0.35]) {
         this._box(x + sx, y, z + lz, 0.48, 0.42, 0.22, this.darkWoodMat, false)
       }
@@ -331,12 +353,24 @@ export class CastleBuilder {
     this._cyl(x, 2.2 * scale, z, 0.45 * scale, 2.2 * scale, 2.1 * scale, this.foliageMat, 7)
     this._cyl(x, 3.6 * scale, z, 0.32 * scale, 1.75 * scale, 1.85 * scale, this.foliageLightMat, 7)
     this._cyl(x, 4.9 * scale, z, 0.12 * scale, 1.15 * scale, 1.55 * scale, this.foliageMat, 7)
+    this.solids.round(x,0,z,.5*scale,3*scale)
     this.grid.add([x - 0.5 * scale, 0, z - 0.5 * scale, x + 0.5 * scale, 3.0 * scale, z + 0.5 * scale])
   }
 
   _buildGroundAndMoat() {
     // Inner courtyard grass slab
-    this._box(0, -0.3, 0, OUTER_WALL.x1 * 2, 0.35, OUTER_WALL.z1 * 2, this.grassMat, false)
+    // Leave an actual opening through the courtyard slab for the dungeon stairs.
+    const ds=DUNGEON_STAIR
+    for(const [x0,x1,z0,z1] of [[-52,ds.x0,-57,57],[ds.x1,52,-57,57],[ds.x0,ds.x1,-57,ds.z0],[ds.x0,ds.x1,ds.z1,57]]){
+      this._box((x0+x1)/2,-.3,(z0+z1)/2,x1-x0,.35,z1-z0,this.grassMat,false)
+      this._addFloor((x0+x1)/2,(z0+z1)/2,x1-x0,z1-z0,.05)
+    }
+    this._addFloor(0,31,8,46,.16)
+    this._addFloor(-24,31,40,3.2,.15)
+    this._addFloor(36.5,29.5,19,29,.16)
+    this._addFloor(0,84,7.5,32,.16)
+    this.solids.round(0,0,31,4.9,1.4)
+    this.grid.add([-4.9,0,26.1,4.9,1.4,35.9])
     // Moat water bed surrounding the outer walls
     for (const [x, z, sx, sz] of [
       [0, -62.5, 126, 11],
@@ -367,11 +401,11 @@ export class CastleBuilder {
     const rh = RAMPART.railH
 
     // North, West, East solid curtain walls
-    this._box(0, 0, z0, x1 - x0, H, T_, this.stoneMat)
-    this._box(x0, 0, 0, T_, H, z1 - z0, this.stoneMat)
-    this._box(x1, 0, 0, T_, H, z1 - z0, this.stoneMat)
+    this._box(0, 0, z0, 90, H, T_, this.stoneMat)
+    this._box(x0, 0, 0, T_, H, 100, this.stoneMat)
+    this._box(x1, 0, 0, T_, H, 100, this.stoneMat)
     // South wall split around Gatehouse arch (x: -3.5..3.5)
-    const halfSpan = x1 - GATEHOUSE.width * 0.5
+    const halfSpan = 45 - GATEHOUSE.width * 0.5
     this._box(-(GATEHOUSE.width * 0.5 + halfSpan * 0.5), 0, z1, halfSpan, H, T_, this.stoneMat)
     this._box(GATEHOUSE.width * 0.5 + halfSpan * 0.5, 0, z1, halfSpan, H, T_, this.stoneMat)
 
@@ -441,15 +475,37 @@ export class CastleBuilder {
     const dt = RAMPART.deckThick
 
     for (const tw of TOWERS) {
-      // Main tower cylinder + tight solid core collision box clear of corner galleries
-      this._cyl(tw.x, 0, tw.z, tw.r, tw.r + 0.4, tw.h, this.darkMat, 16)
-      this.grid.add([tw.x - 4.5, 0, tw.z - 4.5, tw.x + 4.5, tw.h, tw.z + 4.5])
-      // Walkable top parapet ring
-      this._cyl(tw.x, tw.h - 0.2, tw.z, tw.r + 0.8, tw.r + 0.6, 1.2, this.stoneMat, 16)
-      this._addFloor(tw.x, tw.z, tw.r * 2.1, tw.r * 2.1, tw.h + 1.0)
-      // Glowing corner beacon brazier + royal watchtower flag atop each tower
-      this._buildBrazier(tw.x, tw.h + 1.0, tw.z, 1.15)
-      this._buildFlagPole(tw.x + (tw.x < 0 ? -2.2 : 2.2), tw.h + 1.0, tw.z, 5.2, this.carpetMat)
+      // Hollow masonry shell. The courtyard opening also connects to the wall walk.
+      const entry=tw.z<0?Math.PI/2:-Math.PI/2
+      const N=16, pitch=2*Math.PI/N
+      const deck=tw.h
+      this._cyl(tw.x,-1.6,tw.z,6.25,6.55,1.66,this.darkMat,16)
+      this._addFloor(tw.x,tw.z,11,11,.06)
+      this._cyl(tw.x,0,tw.z,1.16,1.2,deck,this.darkMat,12)
+      for(let j=0;j<N;j++){
+        const a=entry+j*pitch,dx=Math.cos(a),dz=Math.sin(a)
+        const x=tw.x+dx*5.65,z=tw.z+dz*5.65
+        const wall=(y,h)=>this._box(x,y,z,1.08,h,2.51,this.darkMat,true,-a)
+        if(j===0){wall(3.25,H-3.25);wall(H+3.25,deck-H-3.25)}
+        else wall(0,deck)
+        this._box(x,deck-.4,z,2.75,.4,2.87,this.stoneMat,false,-a)
+        this._addFloor(x,z,2.75,2.87,deck,-a)
+        if(j%2===0)this._box(tw.x+dx*6.35,deck,tw.z+dz*6.35,.68,1.12,1.45,this.darkMat,true,-a)
+      }
+      for(const y of [H,deck]){
+        const z=tw.z+Math.sin(entry)*(y===H?5.15:3.65)
+        this._box(tw.x,y-.32,z,2.28,.32,y===H?5.9:2.9,this.stoneMat,false)
+        this._addFloor(tw.x,z,2.28,y===H?5.9:2.9,y)
+      }
+      // Three turns, two to the rampart and one to the open watch deck.
+      for(let i=1;i<=72;i++){
+        const a=entry+i*Math.PI/12
+        const x=tw.x+2.72*Math.cos(a),z=tw.z+2.72*Math.sin(a)
+        const top=i<=48?H*i/48:H+(deck-H)*(i-48)/24
+        this._box(x,top-.26,z,3.12,.26,1.14,this.stoneMat,false,-a)
+        this._addFloor(x,z,3.12,1.14,top,-a)
+      }
+      this._buildBrazier(tw.x,deck,tw.z,.85)
     }
 
     // Build 4 walkable L-shaped Corner Gallery decks wrapping around each watchtower at y = 8.0
@@ -485,7 +541,7 @@ export class CastleBuilder {
       const treadW = st.rOut - st.rIn + 0.25
       for (let i = 0; i < st.steps; i++) {
         // Winds full 360° ending at st.endAng directly in front of the Corner Gallery landing!
-        const frac = i / (st.steps - 1)
+        const frac = (i+1) / st.steps
         const ang = st.endAng - (1 - frac) * Math.PI * 2
         const sx = st.x + Math.cos(ang) * rMid
         const sz = st.z + Math.sin(ang) * rMid
@@ -494,7 +550,7 @@ export class CastleBuilder {
         // Step block oriented radially around the center pole
         this._box(sx, topY - treadH, sz, treadW, treadH, 1.15, i % 2 === 0 ? this.woodMat : this.stoneMat, false, -ang)
         // Walkable axis-aligned floor slab covering each step cleanly
-        this._addFloor(sx, sz, 2.1, 2.1, topY)
+        this._addFloor(sx,sz,treadW,1.15,topY,-ang)
         // Outer wooden baluster post on every 2nd step for visual clarity
         if (i % 2 === 1) {
           const px = st.x + Math.cos(ang) * (st.rOut + 0.05)
@@ -519,14 +575,29 @@ export class CastleBuilder {
     // Gatehouse flanking guard towers shifted just outside z=57.6 so south rampart walk stays 100% open!
     this._box(-5.4, 0, 60.0, 3.2, 10.6, 4.4, this.darkMat)
     this._box(5.4, 0, 60.0, 3.2, 10.6, 4.4, this.darkMat)
-    // Arch bridge deck flush with South Rampart walkway (topY = 8.0)
-    this._box(0, 5.5, 58.0, 14.0, 2.5, 4.4, this.darkMat)
-    this._addFloor(0, 58.0, 14.0, 4.4, 8.0)
-    // Decorative upper gatehouse banners & raised portcullis bars
-    for (let px = -2.4; px <= 2.4; px += 0.8) {
-      this._box(px, 4.6, 56.0, 0.14, 1.4, 0.14, this.ironMat, false)
+    this._box(0,5.5,58.9,14,RAMPART.y-5.5,6.6,this.darkMat)
+    this._addFloor(0,58.9,14,6.6,RAMPART.y)
+    for(const side of [-1,1]){
+      this._box(3.85*side,0,62.15,.64,3.5,.76,this.stoneMat)
+      this._box(3.85*side,3.27,62.15,.9,.35,1,this.darkMat)
     }
-    this._box(-3.2, 5.2, 56.0, 6.4, 0.22, 0.22, this.ironMat, false)
+    // Contiguous stone voussoirs spring directly from both gatehouse piers.
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/16,b=(i+1)*Math.PI/16
+      const x=3.86*Math.cos(a),y=3.45+2.1*Math.sin(a)
+      const dx=3.86*Math.cos(b)-x,dy=3.45+2.1*Math.sin(b)-y
+      const m=this._box(x+dx/2,y+dy/2-.36,62.15,Math.hypot(dx,dy)+.09,.72,.68,this.stoneMat,false)
+      m.rotation.z=Math.atan2(dy,dx)
+    }
+    this.gate=new T.Group()
+    this.gate.name='Portcullis'
+    this.group.add(this.gate)
+    this.gateOpen=false
+    for(let i=-6;i<=6;i++)this.gate.attach(this._box(i*.52,.1,56,.14,5.35,.18,this.ironMat,false))
+    for(const y of [.42,2.4,4.77])this.gate.attach(this._box(0,y,56,6.98,.21,.21,this.ironMat,false))
+    this.gateBlock=this.solids.box(0,0,56,7,5.5,.26)
+    this.gateRay=[-3.5,0,55.87,3.5,5.5,56.13]
+    this.grid.add(this.gateRay)
     for (const sx of [-5.4, 5.4]) {
       this._buildBrazier(sx, 0, 63.0, 1.0)
       this._buildBanner(sx, 4.2, 62.28, 0, 4.2, 1.45, this.carpetMat)
@@ -536,7 +607,7 @@ export class CastleBuilder {
     this._box(0, 0.08, 63, GATEHOUSE.width, 0.42, 12.6, this.woodMat, false)
     this._addFloor(0, 63, GATEHOUSE.width, 12.6, 0.5)
     for (const sx of [-GATEHOUSE.width * 0.5 + 0.2, GATEHOUSE.width * 0.5 - 0.2]) {
-      this._box(sx, 0.5, 63, 0.24, 0.9, 12.4, this.darkWoodMat, false)
+      this._box(sx, 0.5, 63, 0.24, 0.9, 12.4, this.darkWoodMat, true)
     }
   }
 
@@ -601,6 +672,7 @@ export class CastleBuilder {
         this._addFloor(cx, cz, w, d, r.floorY)
       }
 
+      if(r.id!=='throne')this._box(cx,r.floorY+r.h-.24,cz,w+.3,.24,d+.3,this.darkMat,false)
       // Structural walls split cleanly around all connected DOORS openings
       const wt = 0.65
       this._wallWithDoors('x', r.z0, r.x0, r.x1, r.floorY, r.h, wt)
@@ -626,6 +698,7 @@ export class CastleBuilder {
     // Grand crimson runner carpet (shifted slightly clear of secret door at north end)
     this._box(0, fy + 0.02, -10.5, 4.8, 0.05, 36.5, this.carpetMat, false)
     this._box(0, fy + 0.03, -10.5, 3.6, 0.05, 35.5, this.carpetMat, false)
+    this._addFloor(0,-10.5,4.8,36.5,fy+.08)
     // Raised royal dais shifted forward to z=-32.2 so secret passage behind leads to throne_study (0, -38)!
     this._box(0, fy, -32.2, 8.6, 1.1, 5.2, this.darkMat, false)
     this._addFloor(0, -32.2, 8.6, 5.2, fy + 1.1)
@@ -635,10 +708,10 @@ export class CastleBuilder {
     this._box(0, fy, -29.9, 5.2, 0.72, 1.0, this.stoneMat, false)
     this._addFloor(0, -29.9, 5.2, 1.0, fy + 0.72)
     // Golden Royal Throne
-    this._box(0, fy + 1.1, -33.2, 2.3, 2.9, 0.55, this.goldMat)
-    this._box(0, fy + 3.9, -33.2, 1.3, 0.55, 0.45, this.rubyMat, false)
-    this._box(0, fy + 1.1, -32.2, 2.2, 0.85, 1.5, this.carpetMat)
-    for (const sx of [-1.05, 1.05]) this._box(sx, fy + 1.1, -32.2, 0.36, 1.28, 1.6, this.goldMat)
+    this._box(0, fy + 1.1, -33.2, 1.48, 2.1, 0.36, this.goldMat)
+    this._box(0, fy + 3.14, -33.2, .89, .36, 0.45, this.rubyMat, false)
+    this._box(0, fy + 1.1, -32.56, 1.34, .53, 1.14, this.carpetMat)
+    for (const sx of [-.68, .68]) this._box(sx, fy + 1.1, -32.56, .18, .84, 1.14, this.goldMat)
     // 6 marble pillars + warm glowing torch sconces + hanging royal banners
     for (const px of [-7.8, 7.8]) {
       for (const pz of [-24, -12, 0]) {
@@ -951,7 +1024,7 @@ export class CastleBuilder {
     this._box((d.x0 + ds.x0) * 0.5, fy, d.z1, ds.x0 - d.x0, 5.0, 0.65, this.darkMat, true)
     this._box((ds.x1 + d.x1) * 0.5, fy, d.z1, d.x1 - ds.x1, 5.0, 0.65, this.darkMat, true)
     // Back wall beneath Barracks stair entrance (y: -5.0 -> 0.2, never blocks entry above y=0.2)
-    this._box((ds.x0 + ds.x1) * 0.5, fy, ds.z1, ds.x1 - ds.x0, ds.topY - fy, 0.5, this.darkMat, true)
+    this._box((ds.x0 + ds.x1) * 0.5, fy, ds.z1+.25, ds.x1 - ds.x0, ds.topY - fy-.4, 0.5, this.darkMat, true)
 
     // Walkable stone stairwell descending from Barracks (y=0.2, z=4.5) down to Dungeon (y=-5.0, z=-9.5)
     const stairW = ds.x1 - ds.x0
@@ -1085,57 +1158,41 @@ export class CastleBuilder {
     this._box(0, 0.02, 84, 7.5, 0.14, 32, this.pathMat, false)
   }
 
-  groundAt(worldX, worldZ, worldFeet) {
-    const lx = worldX - this.origin.x
-    const lz = worldZ - this.origin.z
-    if (lx < -88 || lx > 72 || lz < -76 || lz > 106) return -Infinity
-    const feet = worldFeet - this.baseY
-    let best = -Infinity
-    for (let i = 0; i < this.floors.length; i++) {
-      const f = this.floors[i]
-      if (lx >= f[0] && lx <= f[2] && lz >= f[1] && lz <= f[3] && f[4] <= feet + 0.75 && f[4] > best) {
-        best = f[4]
-      }
-    }
-    return best === -Infinity ? -Infinity : best + this.baseY
+  nearGate(p){
+    return Math.abs(p.x-this.origin.x)<3.7 && Math.abs(p.z-this.origin.z-56)<4 && Math.abs(p.y-this.baseY)<3
   }
-
-  collide(worldPos) {
-    const lx = worldPos.x - this.origin.x
-    const ly = worldPos.y - this.baseY
-    const lz = worldPos.z - this.origin.z
-    if (lx < -88 || lx > 72 || lz < -76 || lz > 106) return
-    const list = this.grid.query(lx, lz)
-    const R = 0.45
-    for (let i = 0; i < list.length; i++) {
-      const b = list[i]
-      if (b[4] <= ly + 0.55 || b[1] >= ly + 1.8) continue
-      const cx = Math.max(b[0], Math.min(b[3], lx))
-      const cz = Math.max(b[2], Math.min(b[5], lz))
-      const dx = lx - cx
-      const dz = lz - cz
-      const d2 = dx * dx + dz * dz
-      if (d2 >= R * R) continue
-      if (d2 > 1e-8) {
-        const dist = Math.sqrt(d2)
-        worldPos.x += (dx / dist) * (R - dist)
-        worldPos.z += (dz / dist) * (R - dist)
-      } else {
-        // Inside box: push out along shallowest horizontal axis so player never gets trapped
-        const left = lx - b[0]
-        const right = b[3] - lx
-        const back = lz - b[2]
-        const front = b[5] - lz
-        const m = Math.min(left, right, back, front)
-        if (m === left) worldPos.x -= left + R
-        else if (m === right) worldPos.x += right + R
-        else if (m === back) worldPos.z -= back + R
-        else worldPos.z += front + R
-      }
-    }
+  toggleGate(p){
+    if(this.gateOpen && Math.abs(p.z-this.origin.z-56)<1.2)return false
+    this.gateOpen=!this.gateOpen
+    this.gate.position.y=this.gateOpen?5.45:0
+    this.gateBlock.min.y=this.gateRay[1]=this.gate.position.y
+    this.gateBlock.max.y=this.gateRay[4]=this.gate.position.y+5.5
+    return true
   }
+  belowGround(x,z,feet){
+    x-=this.origin.x;z-=this.origin.z
+    const ds=DUNGEON_STAIR
+    return (x>ds.x0 && x<ds.x1 && z>ds.z0 && z<ds.z1) ||
+      (feet<this.baseY-.55 && x>=DUNGEON.x0 && x<=DUNGEON.x1 && z>=DUNGEON.z0 && z<=DUNGEON.z1)
+  }
+  groundAt(x,z,feet){
+    const lx=x-this.origin.x,lz=z-this.origin.z
+    if(Math.abs(lx)>88 || lz< -76 || lz>106)return -Infinity
+    const level=this.belowGround(x,z,feet)?feet:Math.max(feet,this.baseY)
+    return this.baseY+this.solids.height(lx,lz,level-this.baseY)
+  }
+  slide(from,to,r=.42,h=2.18){
+    const o=this.group.position
+    if(Math.abs(to.x-o.x)>88 || Math.abs(to.z-o.z)>106)return
+    this._start.copy(from).sub(o)
+    this._end.copy(to).sub(o)
+    this.solids.move(this._start,this._end,r,h)
+    to.copy(this._end).add(o)
+  }
+  collide(p){this.slide(p,p)}
 
   dispose() {
+    this.group.traverse(m=>{if(m.isBatchedMesh||m.isInstancedMesh)m.dispose()})
     this._geometries.forEach((g) => g.dispose())
     this._geoCache.clear()
     this._materials.forEach((m) => m.dispose())

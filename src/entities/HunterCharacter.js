@@ -1066,7 +1066,8 @@ export class HunterCharacter {
 
   _ground(given, foot, fallback) {
     if (Number.isFinite(given)) return given;
-    return this.getGroundHeight ? this.getGroundHeight(foot.x, foot.z) : fallback;
+    const surface = this.getGroundHeight?.(foot.x, foot.z, fallback);
+    return Number.isFinite(surface) ? Math.max(fallback - .25, Math.min(surface, fallback + .48)) : fallback;
   }
 
   _plant(side, foot, footQ, delta, ground, normal) {

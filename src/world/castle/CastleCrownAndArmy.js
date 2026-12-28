@@ -187,18 +187,17 @@ export function buildCastleCrownAndArmy(
   function addStoneArchSpan(parent, xA, xB, z, yBase, archHeight, widthZ, thick) {
     const span = xB - xA
     const midX = (xA + xB) * 0.5
-    const segs = 10
-    const segGeo = trackGeo(new T.BoxGeometry((Math.abs(span) / segs) * 1.18, thick, widthZ))
-    for (let i = 0; i <= segs; i++) {
-      const t = i / segs
-      const ang = Math.PI * (1 - t)
-      const px = midX - Math.cos(ang) * (span * 0.5)
-      const py = yBase + Math.sin(ang) * archHeight
-      const block = new T.Mesh(segGeo, i % 2 === 0 ? stoneMat : darkStoneMat)
-      block.position.set(px, py, z)
-      block.rotation.z = Math.cos(ang) * (archHeight / (Math.abs(span) * 0.5 + 0.001)) * 0.68
-      block.castShadow = true
-      block.receiveShadow = true
+    const segs=16
+    const segGeo=trackGeo(new T.BoxGeometry(1,thick,widthZ))
+    for(let i=0;i<segs;i++){
+      const a=i*Math.PI/segs,b=(i+1)*Math.PI/segs
+      const x=midX-Math.cos(a)*span*.5,y=yBase+Math.sin(a)*archHeight
+      const dx=midX-Math.cos(b)*span*.5-x,dy=yBase+Math.sin(b)*archHeight-y
+      const block=new T.Mesh(segGeo,i%2===0?stoneMat:darkStoneMat)
+      block.scale.x=Math.hypot(dx,dy)+.2
+      block.position.set(x+dx/2,y+dy/2,z)
+      block.rotation.z=Math.atan2(dy,dx)
+      block.castShadow=block.receiveShadow=true
       parent.add(block)
     }
     // Keystone gold crest at crown
@@ -342,8 +341,8 @@ export function buildCastleCrownAndArmy(
   addFlutterBanner(crownGroup, throneCX, cupolaY + 10.6, throneCZ, 5.2, 1.65, 0.35, 0.1, false)
 
   // Elevated Stone Sky-Arches spanning across the crown terrace & flying buttresses to side wings
-  addStoneArchSpan(crownGroup, -13.0, 13.0, THRONE.z1 - 0.5, throneTopY + 1.4, 5.8, 1.35, 1.15)
-  addStoneArchSpan(crownGroup, -13.0, 13.0, THRONE.z0 + 0.5, throneTopY + 1.4, 5.8, 1.35, 1.15)
+  addStoneArchSpan(crownGroup, -13.0, 13.0, THRONE.z1 - 0.5, throneTopY + .9, 5.8, 1.35, 1.15)
+  addStoneArchSpan(crownGroup, -13.0, 13.0, THRONE.z0 + 0.5, throneTopY + .9, 5.8, 1.35, 1.15)
   // Grand south & north flying buttress sky-arches linking Throne Hall down to east/west wings
   for (const zArch of [-29, -15, -1]) {
     addStoneArchSpan(crownGroup, -26.0, -13.5, zArch, 6.2, 7.6, 1.25, 1.05)
@@ -376,7 +375,7 @@ export function buildCastleCrownAndArmy(
   root.add(towersGroup)
 
   TOWERS.forEach((tw, idx) => {
-    const deckY = tw.h + 1.0 // 17.0 (walkable parapet ring top in CastleBuilder)
+    const deckY = tw.h // 17.0 (walkable parapet ring top in CastleBuilder)
     const eaveY = deckY + 5.8 // 22.8 (open belfry arcade so rampart sentry guards stay visible!)
     const pillarH = eaveY - deckY
 
@@ -401,6 +400,10 @@ export function buildCastleCrownAndArmy(
     spireMesh.receiveShadow = true
     towersGroup.add(spireMesh)
 
+    for(let row=1;row<10;row++){
+      const radius=7.2*(1-row/10)
+      addCyl(towersGroup,tw.x,eaveY+.55+spireH*row/10,tw.z,radius+.135,.14,slateLightMat,16,false)
+    }
     // Decorative gold mid-band ring around spire cone
     addCyl(towersGroup, tw.x, eaveY + 5.2, tw.z, 4.48, 0.32, goldMat, 16, false)
 
@@ -598,7 +601,7 @@ export function buildCastleCrownAndArmy(
     const gx = tw.x + outX * 3.15
     const gz = tw.z + outZ * 3.15
     const faceOut = Math.atan2(outX, outZ)
-    createRoyalGuard(`Guard_Tower_${tw.id.toUpperCase()}`, gx, tw.h + 1.0, gz, faceOut, null)
+    createRoyalGuard(`Guard_Tower_${tw.id.toUpperCase()}`, gx, tw.h, gz, faceOut, null)
   })
 
   // (B) 2 Gatehouse Drawbridge Sentry Guards flanking the south approach (y = 0.5 timber deck)

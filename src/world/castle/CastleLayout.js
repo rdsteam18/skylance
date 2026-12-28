@@ -5,7 +5,7 @@
 export const CASTLE_ORIGIN = Object.freeze({ x: -220, z: -220 })
 
 export const MOAT = Object.freeze({ x0: -63, x1: 63, z0: -68, z1: 68, width: 10, depth: 4 })
-export const OUTER_WALL = Object.freeze({ x0: -52, x1: 52, z0: -57, z1: 57, height: 8, thick: 2.2 })
+export const OUTER_WALL = Object.freeze({ x0: -52, x1: 52, z0: -57, z1: 57, height: 11, thick: 2.2 })
 export const TOWERS = Object.freeze([
   { id: 'nw', x: -50, z: -55, r: 6, h: 16 },
   { id: 'ne', x: 50, z: -55, r: 6, h: 16 },
@@ -35,7 +35,7 @@ export const DUNGEON = Object.freeze({
 
 // Walkable upper wall rampart deck (y = 8.0) & courtyard corner gallery bridges
 export const RAMPART = Object.freeze({
-  y: 8.0,
+  y: 11.0,
   width: 3.6,
   deckThick: 0.4,
   railH: 0.9,
@@ -43,10 +43,10 @@ export const RAMPART = Object.freeze({
 
 // 4 corner courtyard-side helical spiral stairs (100% clear of outer walls, towers & rooms)
 export const SPIRAL_STAIRS = Object.freeze([
-  { id: 'nw', x: -45.0, z: -43.0, rIn: 0.65, rOut: 2.8, steps: 20, topY: 8.0, endAng: -Math.PI * 0.5, bridgeToZ: -46.0 },
-  { id: 'ne', x: 45.0, z: -43.0, rIn: 0.65, rOut: 2.8, steps: 20, topY: 8.0, endAng: -Math.PI * 0.5, bridgeToZ: -46.0 },
-  { id: 'sw', x: -45.0, z: 43.0, rIn: 0.65, rOut: 2.8, steps: 20, topY: 8.0, endAng: Math.PI * 0.5, bridgeToZ: 46.0 },
-  { id: 'se', x: 45.0, z: 43.0, rIn: 0.65, rOut: 2.8, steps: 20, topY: 8.0, endAng: Math.PI * 0.5, bridgeToZ: 46.0 },
+  { id: 'nw', x: -45.0, z: -43.0, rIn: 0.65, rOut: 2.8, steps: 32, topY: 11.0, endAng: -Math.PI * 0.5, bridgeToZ: -46.0 },
+  { id: 'ne', x: 45.0, z: -43.0, rIn: 0.65, rOut: 2.8, steps: 32, topY: 11.0, endAng: -Math.PI * 0.5, bridgeToZ: -46.0 },
+  { id: 'sw', x: -45.0, z: 43.0, rIn: 0.65, rOut: 2.8, steps: 32, topY: 11.0, endAng: Math.PI * 0.5, bridgeToZ: 46.0 },
+  { id: 'se', x: 45.0, z: 43.0, rIn: 0.65, rOut: 2.8, steps: 32, topY: 11.0, endAng: Math.PI * 0.5, bridgeToZ: 46.0 },
 ])
 
 // Walkable underground dungeon stairwell cut through the west side of the Barracks floor
@@ -66,9 +66,9 @@ export const DOORS = Object.freeze([
   { id: 'armory_forge', x: 27, z: -16, w: 2.6, h: 3.0, axis: 'x', kind: 'hinged' },
   { id: 'mess_lib', x: -27, z: -38, w: 2.6, h: 3.0, axis: 'x', kind: 'hinged' },
   { id: 'forge_guest', x: 32, z: -38, w: 2.6, h: 3.0, axis: 'x', kind: 'hinged' },
-  { id: 'lib_study', x: -9, z: -44, w: 2.2, h: 3.0, axis: 'z', kind: 'secret' },
+  { id: 'lib_study', x: -9, z: -44, w: 2.4, h: 3.0, axis: 'z', kind: 'secret' },
   { id: 'throne_study', x: 0, z: -38, w: 2.6, h: 3.2, axis: 'x', kind: 'secret' },
-  { id: 'study_vault', x: 9, z: -44, w: 2.2, h: 3.0, axis: 'z', kind: 'locked' },
+  { id: 'study_vault', x: 9, z: -44, w: 2.4, h: 3.0, axis: 'z', kind: 'locked' },
 ])
 
 /**

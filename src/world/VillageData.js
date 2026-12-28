@@ -108,12 +108,12 @@ function addHouse(world, spec) {
   const at = placer(x, z, quarter);
   const base = new Part(world, at), upper = new Part(world, at), top = new Part(world, at);
   const FLOOR = 0.15, floors = mine ? 2 : 1;
-  const doorW = mine ? 2.2 : 1.4;
+  const doorW = 2.2;
 
   base.box(0, 0, 0, w, FLOOR, d, 0x9a7b58);
   base.box(doorX, 0, d / 2 + 0.55, doorW + 0.8, 0.1, 1.1, 0x8d8a82);
   const win = (c, width = 1.1) => ({ c, w: width, y0: 0.9, y1: 2.0, glass: true });
-  const front = [{ c: doorX, w: doorW, y0: 0, y1: 2.35 }];
+  const front = [{ c: doorX, w: doorW, y0: 0, y1: 2.68 }];
   for (const c of [-w / 2 + 1.1, w / 2 - 1.1]) if (Math.abs(c - doorX) > (doorW + 1.3) / 2) front.push(win(c));
   wall(base, 'x', d / 2 - 0.12, -w / 2, w / 2, FLOOR, h, wallCol, front);
   wall(base, 'x', -d / 2 + 0.12, -w / 2, w / 2, FLOOR, h, wallCol, [win(0, mine ? 2.4 : 1.2)]);
@@ -122,8 +122,8 @@ function addHouse(world, spec) {
   }
   for (const sx of [1, -1]) for (const sz of [1, -1]) base.box(sx * (w / 2 - 0.05), FLOOR, sz * (d / 2 - 0.05), 0.22, h, 0.22, 0x4a3426, false);
   // Non-solid doorframe trim + mounted porch lantern bracket + cap (never floats off wall!)
-  for (const s of [-1, 1]) base.box(doorX + s * (doorW / 2 + 0.06), FLOOR, d / 2 - 0.06, 0.12, 2.38, 0.3, 0x4a3426, false);
-  base.box(doorX, FLOOR + 2.35, d / 2 - 0.06, doorW + 0.24, 0.12, 0.32, 0x4a3426, false);
+  for (const s of [-1, 1]) base.box(doorX + s * (doorW / 2 + 0.06), FLOOR, d / 2 - 0.06, 0.12, 2.68, 0.3, 0x4a3426, false);
+  base.box(doorX, FLOOR + 2.68, d / 2 - 0.06, doorW + 0.24, 0.12, 0.32, 0x4a3426, false);
   furnishings(base, r, w, d, FLOOR);
   const lx = doorX + doorW / 2 + 0.34;
   base.box(lx, FLOOR + 1.98, d / 2 + 0.08, 0.06, 0.06, 0.24, 0x2e2a28, false);

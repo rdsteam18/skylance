@@ -775,6 +775,11 @@ export class Game {
     }
   }
   interact() {
+    if(this.castle?.nearGate(this.pos)){
+      if(!this.castle.toggleGate(this.pos))this.say('Step clear of the gate first.')
+      else this.sound.play('latch')
+      return
+    }
     if (this.ashfall?.nearAltar?.(this.pos)) {
       this.ashfall.startWar(this)
       return
@@ -879,7 +884,7 @@ export class Game {
       this.velocity.set(0, 0, 0)
       pos.y = floorAt(pos.x, pos.z)
       // Smooth 0.32s dismount arc
-      this.boarding = { from: dismountFrom, elapsed: 0, duration: 0.32, hop: 0.45 }
+      this.boarding = { from: dismountFrom, landing:pos.clone(), elapsed: 0, duration: 0.32, hop: 0.45 }
       this.save()
       return
     }
@@ -901,8 +906,11 @@ export class Game {
     } else if (this.step === 0) this.say('Follow the gold diamond to Firstia Stables.')
   }
   nearest() {
-    return this.rides.reduce((l, r) =>
-      distance(l.root.position, this.pos) < distance(r.root.position, this.pos) ? l : r,
+    // During the dismount arc, measure from the landing spot, not the saddle.
+    const at=this.boarding?.landing ?? this.pos
+    const available=this.step===1 && distance(at,garage)<7 ? this.rides.filter(o=>o.id!=='horse') : this.rides
+    return available.reduce((l, r) =>
+      distance(l.root.position, at) < distance(r.root.position, at) ? l : r,
     )
   }
   nearTrain() {
@@ -913,6 +921,7 @@ export class Game {
     )
   }
   begin(s) {
+    if(s.points && this.ride)this.boarding=null
     if (s.id === 'smash')
       for (let it of this.fx.items)
         if (it.quest) {
@@ -992,8 +1001,7 @@ export class Game {
         this.nextGate()
       }
     }
-    this.westVillage?.collide?.(pos)
-    this.castle?.collide?.(pos)
+
     // Track whether player is safely inside ANY house (camera pull-in + enemy sanctuary!)
     this.isIndoors =
       !!this.westVillage?.current ||
@@ -1037,6 +1045,7 @@ export class Game {
             : distance(pos, o.root.position) < 4.65
               ? { horse: 'Mount horse', bike: 'Ride motorcycle', car: 'Drive rally car' }[o.id]
               : ''
+    if(this.castle?.nearGate(pos))this.hint=this.castle.gateOpen?'Lower portcullis':'Raise portcullis'
     if (this.waypoint && distance(this.waypoint, pos) < 3) {
       this.waypoint = null
       this.say('Waypoint reached.')
@@ -1095,35 +1104,6 @@ export class Game {
       next.x = clamp(next.x, bounds.left, bounds.right)
       next.z = clamp(next.z, bounds.top, bounds.bottom)
       const rad = ride ? 0.9 : 0.42
-      const STEP_H = 0.55
-      for (let b of this.blocks) {
-        if (
-          pos.y + STEP_H >= b.max.y ||
-          pos.y + 1.8 < b.min.y ||
-          next.x <= b.min.x - rad ||
-          next.x >= b.max.x + rad ||
-          next.z <= b.min.z - rad ||
-          next.z >= b.max.z + rad
-        )
-          continue
-        // Smooth radial capsule push-out / sliding (never snags on corners!)
-        const cx = clamp(next.x, b.min.x, b.max.x)
-        const cz = clamp(next.z, b.min.z, b.max.z)
-        const dx = next.x - cx,
-          dz = next.z - cz
-        const d2 = dx * dx + dz * dz
-        if (d2 > 1e-6 && d2 < rad * rad) {
-          const d = Math.sqrt(d2)
-          next.x = cx + (dx / d) * rad
-          next.z = cz + (dz / d) * rad
-        } else if (d2 <= 1e-6) {
-          if (pos.x <= b.min.x - rad || pos.x >= b.max.x + rad) next.x = pos.x
-          else next.z = pos.z
-        }
-      }
-      // Solid village & castle wall collision right inside movement step
-      this.westVillage?.collide?.(next, v)
-      this.castle?.collide?.(next)
       // Solid player vs NPC cylinder collision (cannot walk through villagers/guards)
       for (let npc of this.crowd) {
         if (!npc.alive) continue
@@ -1163,22 +1143,12 @@ export class Game {
           }
         } else if (distance(next, it.p.position) < distance(pos, it.p.position)) next.copy(pos)
       }
+      this.slide?.(pos,next,rad,ride?2.55:2.18)
       pos.copy(next)
     }
     const WATER_LEVEL = -1.65
-    const terrainFloor = floorAt(pos.x, pos.z)
-    const vFloor = this.westVillage?.groundAt?.(pos.x, pos.z, pos.y) ?? -Infinity
-    const cFloor = this.castle?.groundAt?.(pos.x, pos.z, pos.y) ?? -Infinity
-    const inCastleDungeon =
-      cFloor !== -Infinity && cFloor < terrainFloor && this.castle && pos.y < this.castle.baseY + 0.8
-    // Fix Rabituza Sky Citadel raised summit arena platform clipping!
-    const citDist = Math.hypot(pos.x - -18, pos.z - -295)
-    const citFloor = citDist < 22.8 ? floorAt(-18, -295) + 1.08 : -Infinity
-    const groundY = this.aboard
-      ? 4.278
-      : inCastleDungeon
-        ? cFloor
-        : max(terrainFloor + 0.065, vFloor, cFloor, citFloor)
+    const inCastleDungeon = this.castle?.belowGround(pos.x,pos.z,pos.y)
+    const groundY = this.aboard ? 4.278 : (this.surfaceHeight?.(pos.x,pos.z,pos.y) ?? floorAt(pos.x,pos.z)) + .035
     const waterDepth = this.aboard || inCastleDungeon ? 0 : WATER_LEVEL - groundY
     a.wading = !this.aboard && !inCastleDungeon && waterDepth > 0.1 && waterDepth < 0.45
     a.swimming = !this.aboard && !inCastleDungeon && !ride && waterDepth >= 0.45
@@ -1233,6 +1203,8 @@ export class Game {
       }
     }
     if (!a.air) pos.y = y0
+    else if (!a.swimming) pos.y = max(pos.y,groundY)
+    const jumpStart=this.boarding?.from
     if (this.boarding) {
       const jump = this.boarding
       const dur = jump.duration || 0.75
@@ -1243,6 +1215,11 @@ export class Game {
       pos.y += sin(PI * u) * hop
       if (u >= 1) this.boarding = null
     }
+    if(this.boarding && !this.aboard && this.slide){
+      this.slide(jumpStart,pos,ride?.id==='car'?.9:.42)
+    }
+    if(this.boarding && !this.aboard && !a.swimming && this.surfaceHeight)
+      pos.y=max(pos.y,this.surfaceHeight(pos.x,pos.z,pos.y)+.035)
     if (ride) ride.root.position.copy(pos)
     for (let o of this.rides)
       if (o === ride || distance(o.root.position, pos) < 60)
@@ -1285,8 +1262,11 @@ export class Game {
       p.position.copy(dst)
       p.rotation.y = -yaw
     } else {
-      p.position.addScaledVector(dir.normalize(), min(d, min(14, d * 5.7) * dt))
-      p.position.y = floorAt(p.position.x, p.position.z) + 0.07
+      const next=dir.normalize().multiplyScalar(min(d,min(14,d*5.7)*dt)).add(p.position)
+      this.slide?.(p.position,next,.23,.94)
+      p.position.copy(next)
+      p.position.y = (this.aboard ? pos.y : this.surfaceHeight?.(next.x,next.z,p.position.y) ?? floorAt(next.x,next.z)) + .055
+      dir.copy(goal).sub(p.position)
       p.rotation.y = turn(p.rotation.y, moving ? Math.atan2(-dir.x, -dir.z) : -yaw, 11, dt)
     }
     this.pip.pose(t, moving && !this.a.mount, !!this.a.mount)
@@ -1428,6 +1408,7 @@ export class Game {
       if (!c.alive) continue
       const p = c.root.position
       if (distance(p, pos) > 85) continue
+      const previous=(c.previous??=V()).copy(p)
       c.speechTime = max(0, c.speechTime - dt)
       c.hitTimer = max(0, c.hitTimer - dt)
       c.attackCd = max(0, c.attackCd - dt)
@@ -1435,39 +1416,6 @@ export class Game {
       if (c.knock.lengthSq() > 0.01) {
         p.addScaledVector(c.knock, dt)
         c.knock.multiplyScalar(Math.exp(-dt * 8))
-      }
-      // Keep NPCs from walking straight through walls/buildings/stalls
-      for (let b of this.blocks) {
-        const rN = 0.42
-        if (
-          p.y > b.max.y ||
-          p.y + 1.8 < b.min.y ||
-          p.x <= b.min.x - rN ||
-          p.x >= b.max.x + rN ||
-          p.z <= b.min.z - rN ||
-          p.z >= b.max.z + rN
-        )
-          continue
-        const dl = p.x - (b.min.x - rN),
-          dr = b.max.x + rN - p.x,
-          dn = p.z - (b.min.z - rN),
-          df = b.max.z + rN - p.z
-        const m = Math.min(dl, dr, dn, df)
-        if (m === dl) p.x = b.min.x - rN
-        else if (m === dr) p.x = b.max.x + rN
-        else if (m === dn) p.z = b.min.z - rN
-        else p.z = b.max.z + rN
-      }
-      // Keep NPCs from phasing through moving train carriages
-      for (const car of this.train?.cars || []) {
-        const cp = car.root.position
-        const dx = p.x - cp.x,
-          dz = p.z - cp.z
-        const d = Math.hypot(dx, dz)
-        if (d < 3.6 && d > 0.01) {
-          p.x = cp.x + (dx / d) * 3.8
-          p.z = cp.z + (dz / d) * 3.8
-        }
       }
       const dPlayer = distance(p, pos)
       // High-speed vehicle / horse trampling knockback on NPCs
@@ -1540,7 +1488,8 @@ export class Game {
         p.addScaledVector(dir, dt * moveSpd)
         c.root.rotation.y = turn(c.root.rotation.y, Math.atan2(-dir.x, -dir.z), 8, dt)
       }
-      p.y = floorAt(p.x, p.z) + 0.04
+      this.slide?.(previous,p,.36,1.95)
+      p.y = (this.surfaceHeight?.(p.x,p.z,previous.y) ?? floorAt(p.x,p.z)) + .04
       // Drive SkinnedMesh NPCCharacter skeletal animation with built-in distance throttling
       if (c.char) {
         const animMode =
