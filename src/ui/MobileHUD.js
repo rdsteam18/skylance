@@ -113,7 +113,7 @@ export class MobileHUD {
       <div class="drive steer" hidden><button data-d="left" aria-label="Steer left">${icon('left')}</button><button data-d="right" aria-label="Steer right">${icon('right')}</button></div>
       <div class="drive pedal" hidden><button data-d="exit" aria-label="Exit vehicle">${icon('exit')}</button><button data-d="brake" aria-label="Brake">${icon('brake')}</button><button data-d="gas" class="gas" aria-label="Gas">${icon('gas')}</button></div>
       <div class="sheet main" hidden><div class="grid">
-        ${['Map', 'Drone', 'Photo', 'Gear', 'Settings', 'Fullscreen'].map((n) => `<button data-t="${n}">${n}</button>`).join('')}
+        ${['Map', 'Drone', 'Photo', 'Gear', 'Emotes', 'Lock-On', 'Debug', 'Settings', 'Fullscreen'].map((n) => `<button data-t="${n}">${n}</button>`).join('')}
         </div><button data-t="Resume" style="height:44px;border-radius:12px">Resume</button></div>
       <div class="sheet settings" hidden><div>
         <label>Button size <input type="range" data-s="u" min="0.85" max="1.2" step="0.05"></label>
@@ -180,9 +180,8 @@ export class MobileHUD {
       const name = b.dataset.t;
       this.$('.main').hidden = true; this.$('.settings').hidden = true;
       if (name === 'Settings') this.$('.settings').hidden = false;
-      else if (name === 'Photo') { this.el.classList.add('photo'); this.$('.photoexit').hidden = false; }
+      else if (name === 'Photo') { this.el.classList.add('photo'); this.$('.photoexit').hidden = false; on.tool?.('Photo'); }
       else if (name === 'Fullscreen') this.fullscreen();
-      else if (name === 'Gear') this.$('.wheel').hidden = false;
       else if (name !== 'Resume') on.tool?.(name);
     }));
     this._stick();

@@ -232,13 +232,23 @@ async function main() {
         attack: () => game.attack(),
         jump: () => game.action('Space', true),
         dodge: () => game.action('KeyR', true),
-        parry: (down) => { game.a.guard = down ? 99 : 0 },
+        parry: (down) => {
+          game.a.guard = down ? 99 : 0
+        },
         interact: () => game.interact(),
-        weapon: (i) => { game.weapons?.equip(i); sound.play('latch') },
+        weapon: (i) => {
+          game.weapons?.equip(i)
+          sound.play('latch')
+        },
         food: () => game.loot?.eat?.(game),
         tool: (name) => {
           if (name === 'Map') game.menu('map')
           else if (name === 'Drone') game.action('KeyC')
+          else if (name === 'Photo') game.action('KeyP')
+          else if (name === 'Gear') game.menu('gear')
+          else if (name === 'Emotes') game.menu('emotes')
+          else if (name === 'Lock-On') game.action('Tab')
+          else if (name === 'Debug') debug.show()
           else if (name === 'Settings') game.menu('settings')
         },
       },
@@ -306,23 +316,33 @@ async function main() {
     if (mobileHud) {
       mobileHud.takeLook(lookBuf)
       if (lookBuf.x || lookBuf.y) {
-        input.yaw -= lookBuf.x * 0.0055
-        input.pitch = Math.max(-0.55, Math.min(1.1, input.pitch + lookBuf.y * 0.0045))
+        input.yaw += lookBuf.x * 0.0055
+        input.pitch = Math.max(-1.1, Math.min(1.3, input.pitch + lookBuf.y * 0.0045))
+        input.lastDrag = performance.now()
       }
       const mode = game.ride?.id || 'foot'
       mobileHud.setMode(mode)
       const k = input.keys
+      const setKey = (code, on) => {
+        if (on) k.add(code)
+        else k.delete(code)
+      }
       if (mode === 'foot') {
-        k.KeyW = mobileHud.move.y > 0.2
-        k.KeyS = mobileHud.move.y < -0.2
-        k.KeyA = mobileHud.move.x < -0.2
-        k.KeyD = mobileHud.move.x > 0.2
-        k.ShiftLeft = !!mobileHud.move.sprint
+        input.stick.x = mobileHud.move.x
+        input.stick.y = mobileHud.move.y
+        setKey('KeyW', mobileHud.move.y > 0.15)
+        setKey('KeyS', mobileHud.move.y < -0.15)
+        setKey('KeyA', mobileHud.move.x < -0.15)
+        setKey('KeyD', mobileHud.move.x > 0.15)
+        setKey('ShiftLeft', !!mobileHud.move.sprint)
       } else {
-        k.KeyW = !!mobileHud.drive.gas
-        k.KeyS = !!mobileHud.drive.brake
-        k.KeyA = mobileHud.drive.steer < 0
-        k.KeyD = mobileHud.drive.steer > 0
+        input.stick.x = mobileHud.drive.steer
+        input.stick.y = (mobileHud.drive.gas ? 1 : 0) - (mobileHud.drive.brake ? 1 : 0)
+        setKey('KeyW', !!mobileHud.drive.gas)
+        setKey('KeyS', !!mobileHud.drive.brake)
+        setKey('KeyA', mobileHud.drive.steer < 0)
+        setKey('KeyD', mobileHud.drive.steer > 0)
+        setKey('ShiftLeft', false)
       }
       mobileHud.setStats(game.hp / game.maxHp, game.stamina / 100)
       mobileHud.setQuest(
