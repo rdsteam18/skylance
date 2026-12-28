@@ -81,7 +81,16 @@ function makeHeight() {
     return lerp(lerp(h[i], h[i + 1], u), lerp(h[i + N], h[i + N + 1], u), v)
   }
 }
-export const ground = makeHeight()
+const originalGround = makeHeight()
+export function ground(x,z){
+  let h=originalGround(x,z)
+  const town=1-smoothstep(Math.max(Math.abs(x+70)/24,Math.abs(z-76)/49),1,1.3)
+  h=lerp(h,1.2,town)
+  const castle=1-smoothstep(Math.max(Math.abs(x+320)/38,Math.abs(z-66)/38),1,1.35)
+  h=lerp(h,2,castle)
+  if(x< -92&&x> -290)h=lerp(h,2,1-smoothstep(Math.abs(z-66),5,16))
+  return h
+}
 export function floorAt(x, z) {
   if (x > 0.27 && x < 4.33 && z < -194.65 && z > -205.16)
     return 0.1 + clamp(Math.round((-195 - z) / 0.7), 0, 14) * 0.121
@@ -172,6 +181,7 @@ export function landscape(scene, obstacles, optimizer) {
       if (k) x = (k === 1 ? -1 : 1) * r(205, 280)
       let h = r(32, 132),
         w = r(31, 78)
+      if(x< -200)x-=430
       const spire = cyl(env, 0x555875, x, h * 0.4 - 10, z, w * 0.09, w, h, 7)
       spire.rotation.z = r(-0.32, 0.32)
       if (h > 90)

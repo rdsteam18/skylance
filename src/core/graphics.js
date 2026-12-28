@@ -11,7 +11,7 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
  const camera=game.cam.camera,blocks=game.blocks,initialBlockCount=blocks.length
  const materials=materialController(renderer,scene,maxAnisotropy)
  const location=V(Infinity,0,0)
- let foliage,vegetationRoot,grass,matrices,colors,staticBatches=[],profile
+ let foliage,vegetationRoot,grass,matrices,colors,staticBatches=[],profile,treeBlocks=[]
  const drs=new AdaptiveResolution(ratio=>renderer.setPixelRatio(ratio))
  const status=game.graphics={drs,hardware}
  const shadows=blobShadows(scene,game)
@@ -29,11 +29,13 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   status.profile=profile
   const full=!!profile.shadow
   if(vegetationRoot){
-    blocks.length=initialBlockCount
+    for(const b of treeBlocks){const i=blocks.indexOf(b);if(i>=0)blocks.splice(i,1)}
     disposeObject(vegetationRoot)
   }
   vegetationRoot=group(scene)
+  const before=blocks.length
   foliage=vegetation(vegetationRoot,blocks,profile)
+  treeBlocks=blocks.slice(before)
   grass=foliage.grass;grass.frustumCulled=false
   matrices=grass.instanceMatrix.array.slice();colors=grass.instanceColor.array.slice()
   status.trees=foliage.trees;status.totalTrees=foliage.totalTrees
