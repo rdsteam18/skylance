@@ -157,25 +157,69 @@ export class LawAndJailSystem {
       const z = cz + Math.sin(ang) * radius
       const y = safeGroundY(x, z, cy)
 
+      const mounted = i % 2 === 0
       const mesh = this._buildOfficerMesh()
+      if (mounted) {
+        // Sleek Royal Cavalry Warhorse mount for high-speed pursuit!
+        const horse = new THREE.Group()
+        const hMat = this._mats.wood
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.62, 1.55), hMat)
+        body.position.y = 0.92
+        const neck = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.56, 0.36), hMat)
+        neck.position.set(0, 1.32, 0.66)
+        neck.rotation.x = 0.42
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.48), hMat)
+        head.position.set(0, 1.58, 0.94)
+        for (const sx of [-0.22, 0.22]) {
+          for (const sz of [-0.55, 0.55]) {
+            const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.68, 0.14), this._mats.dark)
+            leg.position.set(sx, 0.34, sz)
+            horse.add(leg)
+          }
+        }
+        horse.add(body, neck, head)
+        mesh.children.forEach((ch) => (ch.position.y += 0.95))
+        mesh.add(horse)
+      }
       mesh.position.set(x, y, z)
       mesh.rotation.y = Math.atan2(cx - x, cz - z)
       this.group.add(mesh)
 
       this.officers.push({
         mesh,
+        mounted,
         x,
         y,
         z,
         hp: OFFICER_MAX_HP,
         maxHp: OFFICER_MAX_HP,
-        speed: 5.2 + Math.random() * 1.4,
+        speed: mounted ? 10.2 + Math.random() * 1.6 : 5.6 + Math.random() * 1.4,
         atkCooldown: 0.6 + Math.random() * 0.8,
         alive: true,
         flashTimer: 0,
         phase: Math.random() * Math.PI * 2,
       })
     }
+  }
+
+  relocateToPlayer(game) {
+    if (this.state !== 'WANTED' || !game?.pos) return
+    const cx = game.pos.x,
+      cy = game.pos.y,
+      cz = game.pos.z
+    let idx = 0
+    for (const o of this.officers) {
+      if (!o.alive) continue
+      const ang = (idx / Math.max(1, this.officers.length)) * Math.PI * 2
+      const r = 18 + (idx % 3) * 5
+      o.x = cx + Math.cos(ang) * r
+      o.z = cz + Math.sin(ang) * r
+      o.y = safeGroundY(o.x, o.z, cy)
+      o.mesh.position.set(o.x, o.y, o.z)
+      idx++
+    }
+    game?.sound?.play?.('bell')
+    game?.say?.('You can’t escape by teleporting! Mounted Royal Cavalry tracked you down!', 4.2)
   }
 
   triggerCrime(game, reason = 'attack') {
@@ -360,6 +404,18 @@ export class LawAndJailSystem {
       this.bannerTimer = Math.max(0, this.bannerTimer - step)
     }
 
+    if (this.state === 'WANTED' && game?.pos) {
+      // Auto-redeploy arresting squad if player teleported far away (> 75m)!
+      let closest = Infinity
+      for (const o of this.officers) {
+        if (!o.alive) continue
+        const d = Math.hypot(o.x - game.pos.x, o.z - game.pos.z)
+        if (d < closest) closest = d
+      }
+      if (closest > 75) {
+        this.relocateToPlayer(game)
+      }
+    }
     if (this.state === 'JAILED') {
       if (this.pipTimer > 0) {
         this.pipTimer = Math.max(0, this.pipTimer - step)
