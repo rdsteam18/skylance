@@ -101,7 +101,7 @@ export function installCollisions(game){
     for(const b of game.blocks)outdoors.add(b,b.treeRadius)
   }
   game.refreshVegetation()
-  for(const [x,y,z,X,Y,Z] of west.world.colliders){
+  for(const [x,y,z,X,Y,Z] of (west?.world?.colliders || [])){
     if(Y<=.19 || (x>=-9 && X<=9 && z>=-77 && Z<=-62))continue
     grid.box(wp.x+(x+X)/2,wp.y+y,wp.z+(z+Z)/2,X-x,Y-y,Z-z)
   }
@@ -128,11 +128,11 @@ export function installCollisions(game){
       else if(b.max.y>p.y+.38 && b.min.y<p.y+1.6)grid.add(b)
     }
   }
-  const roads=game.villageRoads
-  for(const m of roads.slabTransforms)grid.roadFace(m,1,.22,1)
-  for(const m of roads.curbTransforms)grid.roadFace(m,.32,.26,1)
-  for(const {x,y,z} of roads.lanternTransforms)grid.round(x,y,z,.17,3.6)
-  for(const {elements:e} of roads.mileTransforms)grid.round(e[12],e[13],e[14],.11,1.05)
+  const roads=game.villageRoads || {}
+  for(const m of (roads.slabTransforms || []))grid.roadFace(m,1,.22,1)
+  for(const m of (roads.curbTransforms || []))grid.roadFace(m,.32,.26,1)
+  for(const {x,y,z} of (roads.lanternTransforms || []))grid.round(x,y,z,.17,3.6)
+  for(const {elements:e} of (roads.mileTransforms || []))grid.round(e[12],e[13],e[14],.11,1.05)
   for(let i=0;i<4;i++)for(let j=0;j<4;j++){
     const x=-108-i*8,z=36+j*12
     grid.round(x,floorAt(x,z),z,.38,4)
