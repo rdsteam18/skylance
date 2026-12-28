@@ -382,6 +382,8 @@ async function main() {
   renderer.shadowMap.autoUpdate = true
   function render(alpha, dt, now) {
     if (failed) return
+    if (game.home?.active) return game.home.draw(renderer)
+    if (game.samurai) game.samurai.visible = Math.hypot(game.pos.x+217,game.pos.z+92)<45
     frameCount++
     renderer.info.reset()
     weather.update(dt, settings, scene, sound, sky)
@@ -551,7 +553,7 @@ async function main() {
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('test'))
     window.testGame = { game, renderer, scene, render }
   await progress(100, 'Entering Firstia…')
-  loop = createFixedLoop({ step: (dt) => game.tick(dt), render })
+  loop = createFixedLoop({ step: (dt) => { if (!game.home?.active) game.tick(dt) }, render })
   if (import.meta.env.DEV && window.testGame && new URLSearchParams(location.search).has('manual'))
     loop.frame(performance.now())
   else loop.start()

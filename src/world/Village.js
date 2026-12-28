@@ -73,6 +73,10 @@ export class Village {
     if (Math.abs(lx) > 94 || Math.abs(lz) > 94) return;
     const local = { x: lx, y: ly, z: lz };
     collide(this.world, local, vel);
+    if (this.houses[0]?.replaced && Math.abs(local.x)<8.45 && Math.abs(local.z+70)<6.4 && ly<7.5) {
+      if (8.45-Math.abs(local.x)<6.4-Math.abs(local.z+70)) local.x=Math.sign(local.x||1)*8.45
+      else local.z=-70+Math.sign(local.z+70||1)*6.4
+    }
     pos.x = local.x + ox;
     pos.y = local.y + oy;
     pos.z = local.z + oz;
@@ -88,6 +92,7 @@ export class Village {
     this.current = inside;
     for (let i = 0; i < this.houses.length; i++) {
       const v = this.houses[i], d = v.data.door;
+      if (v.replaced) continue;
       const near = Math.hypot(lx - d.centre[0], lz - d.centre[2]) < 2.6 && ly < 2;
       d.open += ((near ? 1 : 0) - d.open) * (1 - Math.exp(-7 * dt));
       v.pivot.rotation.y = d.quarter * Math.PI / 2 + d.open * 1.9;

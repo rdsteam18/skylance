@@ -482,7 +482,7 @@ export function applyMonsterTextures(game) {
   if (Array.isArray(nightMonsters)) {
     for (let i = 0; i < nightMonsters.length; i++) {
       const m = nightMonsters[i]
-      if (!m || !m.root) continue
+      if (!m || !m.root || m.skeleton) continue
       if (m.kind === 'wolf') {
         appliedCount += applySetToObject(m.root, obsidianFur, {
           bumpScale: 0.085,

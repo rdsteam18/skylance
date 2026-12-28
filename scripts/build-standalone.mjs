@@ -9,6 +9,7 @@ const root = resolve(import.meta.dirname, '..')
 const fileSafePlugin = {
   name: 'file-safe-standalone',
   setup(b) {
+    b.onLoad({ filter: /\.glb$/ }, ({path}) => ({contents:readFileSync(path),loader:'dataurl'}))
     const wasmStubs = new Set([
       'jolt-physics',
       'recast-navigation',
@@ -153,6 +154,9 @@ const html = `<!doctype html>
     <style>${inlineCSS}</style>
   </head>
   <body>
+    <!-- Model credits (rescaled, converted and optimized for the game)
+    ${['dogs','house','samurai','room'].map(id=>readFileSync(resolve(root,'models',id+'.txt'),'utf8')).join('\n')}
+    -->
     <canvas id="game" aria-label="Skylance game world"></canvas>
     <div id="loading">
       <b>◆ &nbsp; IRON RAIL &nbsp; ◆</b>

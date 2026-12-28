@@ -4,9 +4,14 @@
 // Registers cleanly with CombatTargetRegistry so any sword/crossbow/vehicle hits them!
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import packURL from '../../models/dogs.glb?url'
 import { floorAt } from '../world/terrain.js'
 
 const SPAWN_POINTS = [
+  // Visible straight ahead across the plains from Firstia Outpost spawn (0, 88)
+  { x: 24, z: 58 },
+  { x: -26, z: 56 },
+  // Stalking pack around Your House (Wheeler House) / West Village outskirts
   { x: -192, z: -96 },
   { x: -248, z: -102 },
   { x: -215, z: -135 },
@@ -19,21 +24,20 @@ export class DemodogMonsterSystem {
   constructor(scene, game = null) {
     this.scene = scene
     this.game = game
-    if (typeof location === 'undefined' || location.protocol === 'file:') return
     this._loadPack()
   }
 
   _loadPack() {
     const loader = new GLTFLoader()
     loader.load(
-      './models/demodogs/scene.gltf',
+      packURL,
       (gltf) => {
         const template = gltf.scene
         template.updateMatrixWorld(true)
         const box = new T.Box3().setFromObject(template)
         const size = box.getSize(new T.Vector3())
         const maxSpan = Math.max(size.x, size.y, size.z, 0.001)
-        const scale = 2.6 / maxSpan
+        const scale = 3.2 / maxSpan
 
         for (let i = 0; i < SPAWN_POINTS.length; i++) {
           const sp = SPAWN_POINTS[i]
@@ -55,13 +59,34 @@ export class DemodogMonsterSystem {
             }
           })
 
+          const limbs=[]
+          clone.traverse(n=>{
+            if(/_(Arm|Leg)_Limb_/.test(n.name)) limbs.push({
+              node:n,rest:n.quaternion.clone(),side:n.name.startsWith('Left')?1:-1,
+              front:n.name.includes('Arm')
+            })
+          })
           root.add(clone)
+          // Exported limb origins are offset. Swing around the shoulder/hip instead.
+          root.updateMatrixWorld(true)
+          for(const limb of limbs){
+            const bounds=new T.Box3().setFromObject(limb.node,true)
+            const pivot=new T.Group()
+            bounds.getCenter(pivot.position)
+            pivot.position.y=bounds.max.y-.08
+            root.add(pivot)
+            pivot.attach(limb.node)
+            limb.originZ=pivot.position.z
+            limb.node=pivot
+            limb.rest=pivot.quaternion.clone()
+          }
           root.position.set(sp.x, floorAt(sp.x, sp.z), sp.z)
           this.scene.add(root)
 
           const m = {
             kind: 'demodog',
             root,
+            limbs, clone, baseZ:clone.position.z,
             hp: 110,
             maxHp: 110,
             alive: true,
@@ -89,7 +114,7 @@ export class DemodogMonsterSystem {
                 m.alive = false
                 m.root.visible = false
                 g?.economy?.earn?.(45, g, 'Demodog slain')
-                g?.shards && (g.shards += 4)
+                if (g) g.shards = (g.shards || 0) + 4
                 g?.say?.('Demodog defeated! +45 Gold, +4 Shards!', 3.2)
               }
             },
@@ -117,6 +142,18 @@ export class DemodogMonsterSystem {
       const dz = pos.z - p.z
       const d = Math.hypot(dx, dz)
 
+      m.root.visible=d<160
+      if (!m.root.visible) continue
+      const walking=d<36 && d>2.4 && !game.isIndoors
+      const bite=Math.sin(Math.PI*Math.min(1,Math.max(0,(1.35-m.attackCd)/.36)))
+      const swing=walking?Math.sin(time*10+m.phase)*.33:0
+      for(const limb of m.limbs){
+        limb.node.quaternion.copy(limb.rest)
+        limb.node.rotateX(swing*limb.side*(limb.front?1:-1)+(limb.front?bite*.22:0))
+      }
+      m.clone.position.z=m.baseZ+bite*.52
+      for(const limb of m.limbs)limb.node.position.z=limb.originZ+bite*.52
+      p.y=floorAt(p.x,p.z)
       // Respect house sanctuary!
       if (d < 36 && !game.isIndoors) {
         if (d > 2.4) {
@@ -128,7 +165,7 @@ export class DemodogMonsterSystem {
           m.attackCd = 1.35
           if (game.a?.guard > 0) {
             game.sound?.play?.('parry')
-            m.knock.set((-dx / d) * 9, 0, (-dz / d) * 9)
+            m.knock.set((-dx / (d||1)) * 9, 0, (-dz / (d||1)) * 9)
             game.dmgPopup?.(pos, 'PARRY!', 'parry')
           } else if (game.a?.dodge <= 0 && !game.settings?.godMode) {
             game.hp = Math.max(0, game.hp - 16)

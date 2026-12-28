@@ -1,0 +1,8 @@
+Model Information:
+* title:	My room [Baked]
+* source:	https://sketchfab.com/3d-models/my-room-baked-55bd5805b7314544b39bc366f504dcbd
+* author:	abhayexe (https://sketchfab.com/abhayexe)
+
+Model License:
+* license type:	SKETCHFAB Standard (https://sketchfab.com/licenses)
+* requirements:	Under basic restrictions, use worldwide, on all types of media, commercially or not, and in all types of derivative works

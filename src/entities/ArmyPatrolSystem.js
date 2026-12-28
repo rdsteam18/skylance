@@ -224,7 +224,7 @@ export class ArmyPatrolSystem {
     game?.say?.(
       m.kind === 'golem'
         ? 'Garrison guards shattered a Crystal Golem! (+10 Gold bounty)'
-        : 'Garrison guards slew a Shadow Wolf! (+10 Gold bounty)',
+        : 'Garrison guards defeated a monster! (+10 Gold bounty)',
       3.0,
     )
   }
@@ -264,12 +264,69 @@ export class ArmyPatrolSystem {
     }
   }
 
+  alarmDelay = 0
+
+  _scanVillage(game) {
+    const threats = [
+      ...(game.nightMonsters?.monsters || []),
+      ...(game.enemies || []),
+      ...(game.regionalBosses?.bosses || []),
+      game.abyssalActive && game.abyssalBoss,
+      game.lycagonActive && game.lycagon,
+    ].filter(m => m?.root?.visible && m.alive !== false && m.hp > 0)
+    const reported = new Set()
+    for (const c of game.crowd || []) {
+      if (!c.alive || !threats.length) continue
+      const p = c.root.position
+      if (game.pos && p.distanceToSquared(game.pos) > 85 ** 2) continue
+      let nearest, best = 24 ** 2
+      for (const m of threats) {
+        const q = m.root.position
+        const d = p.distanceToSquared(q)
+        if (d >= best || Math.abs(p.y - q.y) > 5) continue
+        nearest = m
+        best = d
+      }
+      if (!nearest) continue
+      reported.add(nearest)
+      if (c.role === 'guard') continue
+      if (!(c.fleeTime > 0)) {
+        c.speech = 'Monster! Run! Call the guards!'
+        c.speechTime = 2
+      }
+      c.fleeTime = 1.6
+      c.dangerPoint ??= new THREE.Vector3()
+      c.dangerPoint.copy(nearest.root.position)
+    }
+    for (const s of this.soldiers) {
+      if (!threats.includes(s.alarmTarget)) s.alarmTarget = null
+    }
+    for (const m of reported) {
+      const p = m.root.position
+      const distanceSq = s => (s.x - p.x) ** 2 + (s.z - p.z) ** 2
+      const squad = this.soldiers.filter(s => s.alive && s.alarmTarget === m)
+      const available = this.soldiers.filter(s => s.alive && !s.alarmTarget)
+      available.sort((a, b) => distanceSq(a) - distanceSq(b))
+      for (const s of available) {
+        if (squad.length >= 3 || distanceSq(s) > 150 ** 2) break
+        squad.push(s)
+        s.alarmTarget = m
+      }
+      for (const s of squad) s.alarmTime = 30
+    }
+  }
+
   update(dt, time, game) {
     const step = dt > 0.1 ? 0.1 : dt < 0 ? 0 : dt
     if (step <= 0) return
 
     const t = Number.isFinite(time) ? time : game?.time || 0
     const monsters = game?.nightMonsters?.monsters
+    this.alarmDelay -= step
+    if (game && this.alarmDelay <= 0) {
+      this.alarmDelay = 0.25
+      this._scanVillage(game)
+    }
     const hasMonsters = !!(monsters && monsters.length > 0)
     const pPos = game?.pos
     const hasPlayer = !!(pPos && Number.isFinite(pPos.x) && Number.isFinite(pPos.z))
@@ -286,7 +343,7 @@ export class ArmyPatrolSystem {
         } else {
           const dx = s.x - pPos.x
           const dz = s.z - pPos.z
-          this._activeDists[i] = dx * dx + dz * dz
+          this._activeDists[i] = this.soldiers[i].alarmTarget ? -1 : dx * dx + dz * dz
         }
       }
       for (let i = 0; i < this.maxActive; i++) {
@@ -347,9 +404,11 @@ export class ArmyPatrolSystem {
       }
 
       // 1) PRIORITY: Monsters vs Soldiers (28m aggro radius)
-      let target = null
-      if (hasMonsters) {
-        target = s.targetMonster
+      let target = s.alarmTarget
+      if (target && ((s.alarmTime -= step) <= 0 || target.alive === false ||
+          target.hp <= 0 || !target.root.visible)) target = s.alarmTarget = null
+      if (!target && hasMonsters) {
+        target = monsters.includes(s.targetMonster) ? s.targetMonster : null
         if (target && target.alive && target.root) {
           const mp = target.root.position
           const dx = mp.x - s.x
@@ -382,6 +441,13 @@ export class ArmyPatrolSystem {
           if (s.attackCd <= 0) {
             s.attackCd = s.attackCdMax
             s.swingTimer = 0.42
+            if (game.enemies?.includes(target)) {
+              game.damage(target, s.dmg)
+            } else if (game.regionalBosses?.bosses?.includes(target)) {
+              game.regionalBosses.damageNearby(mp, 0, s.dmg, 6, game)
+            } else if (target === game.abyssalBoss || target === game.lycagon) {
+              target.damageNearby(mp, 0, s.dmg, 6, game)
+            } else {
             target.hp -= s.dmg
             target.hitFlash = 0.14
             if (target.knock && dist > 1e-4) {
@@ -395,6 +461,7 @@ export class ArmyPatrolSystem {
             if (target.hp <= 0) {
               this._awardMonsterBounty(target, mp, game)
               s.targetMonster = null
+            }
             }
           }
           if (s.swingTimer > 0) {

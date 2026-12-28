@@ -339,7 +339,7 @@ export class Game {
       this.state.relocate(dest)
       this.pos.copy(dest)
       this.cam.snap = true
-      this.say('Welcome to Your House & Courtyard! Try the training dummy or [V] to switch weapons.', 4.5)
+      this.say('Your House · Walk to the front porch and press [F] to visit your room.', 4.5)
       return
     }
     if (name === 'Act 2: Aetherwind') {
@@ -751,6 +751,7 @@ export class Game {
     }
   }
   interact() {
+    if (this.home?.near()) return this.home.enter()
     const { a, pos, train } = this
     if (this.aboard) {
       if (train.parked && train.roof > 6) {
@@ -975,7 +976,7 @@ export class Game {
     this.nearCampfire = this.worldFX?.campfires?.find((f) => distance(f.pos, pos) < 3.4) || null
     this.nearExpress = !this.aboard && !this.ride && this.express?.isNearSeat?.(pos)
     const o = this.nearest()
-    this.hint = this.express?.seated
+    this.hint = this.home?.near() ? 'Enter My Room' : this.express?.seated
       ? 'Stand up'
       : this.aboard
         ? this.train.parked
@@ -1468,6 +1469,12 @@ export class Game {
             this.sound.play('hit')
           }
         }
+      } else if (c.fleeTime > 0) {
+        c.fleeTime -= dt
+        dir.copy(p).sub(c.dangerPoint).setY(0)
+        if (dir.lengthSq() < 0.001) dir.x = j % 2 ? 1 : -1
+        moveSpd = 5.3
+        c.next = null
       } else if (c.panic > 0 && dPlayer < 24) {
         dir.copy(p).sub(pos).setY(0).normalize()
         moveSpd = 4.9
@@ -1489,7 +1496,7 @@ export class Game {
       // Drive SkinnedMesh NPCCharacter skeletal animation with built-in distance throttling
       if (c.char) {
         const animMode =
-          c.speechTime > 0
+          c.speechTime > 0 && moveSpd <= 2.6
             ? 'TALK'
             : moveSpd > 2.6
               ? 'RUN'

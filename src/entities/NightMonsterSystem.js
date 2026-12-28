@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {buildRevenant} from './BoneRevenant.js'
 import { box, cyl, ball, group, PI, V, clamp, damp } from '../core/kit.js'
 import { floorAt } from '../world/terrain.js'
 import { BOSS_ARENAS } from '../world/WorldExpansion.js'
@@ -131,7 +132,11 @@ export class NightMonsterSystem {
 
     let accentMat
     let legs = []
-    if (isWolf) {
+    let skeleton
+    if(kind==='skeleton'){
+      skeleton=buildRevenant(root)
+      accentMat=skeleton.eyes
+    }else if (isWolf) {
       const furMat = new T.MeshStandardMaterial({ color: 0x16141e, roughness: 0.78 })
       accentMat = new T.MeshStandardMaterial({
         color: 0xff2c38,
@@ -168,15 +173,15 @@ export class NightMonsterSystem {
     }
 
     const m = {
-      kind: isWolf ? 'wolf' : 'golem',
+      kind, skeleton,
       root,
       legs,
       telegraph,
       telegraphMat,
       accentMat,
-      baseAccent: isWolf ? 0xff2c38 : 0xffa624,
-      hp: isWolf ? 50 : 120,
-      maxHp: isWolf ? 50 : 120,
+      baseAccent: skeleton?0x20ffed:isWolf ? 0xff2c38 : 0xffa624,
+      hp: skeleton?72:isWolf ? 50 : 120,
+      maxHp: skeleton?72:isWolf ? 50 : 120,
       state: 'chase', // chase | wind | recover
       stateTimer: 0,
       attackCd: 0.6,
@@ -233,7 +238,8 @@ export class NightMonsterSystem {
       const dist = 35 + Math.random() * 25
       const sx = pos.x + Math.cos(ang) * dist
       const sz = pos.z + Math.sin(ang) * dist
-      this._spawn(Math.random() > 0.35 ? 'wolf' : 'golem', sx, sz, game)
+      const roll=Math.random()
+      this._spawn(!this.monsters.length||roll<.35?'skeleton':roll<.77?'wolf':'golem',sx,sz,game)
     }
 
     const playerIndoors = !!game.isIndoors
@@ -272,6 +278,7 @@ export class NightMonsterSystem {
       const dx = d > 1e-4 ? rawDx / d : 0
       const dz = d > 1e-4 ? rawDz / d : 1
       const yaw = d > 1e-4 ? Math.atan2(-rawDx, -rawDz) : m.root.rotation.y
+      m.skeleton?.pose(now,m.parried?'stunned':m.state,m.stateTimer,m.state==='chase'&&d>attackRange&&!playerInDeepWater&&!playerIndoors)
 
       // Safe sanctuary: monsters CANNOT enter houses or attack through closed doors/walls
       if (playerIndoors) {
@@ -312,6 +319,7 @@ export class NightMonsterSystem {
           m.root.scale.z = damp(m.root.scale.z, 1, 8, step)
         } else if (d <= attackRange && m.attackCd <= 0 && Math.abs(pos.y - p.y) < 2.8) {
           m.state = 'wind'
+          m.parried=false
           m.stateTimer = isWolf ? 0.52 : 0.78
           m.legs.forEach((l) => (l.rotation.x = damp(l.rotation.x, -0.25, 10, step)))
         } else {
@@ -352,6 +360,7 @@ export class NightMonsterSystem {
               game.sound?.play?.('parry')
               m.knock.set(-dx * 9, 0, -dz * 9)
               m.stateTimer = isWolf ? 1.1 : 1.5
+              m.parried=true
               game.fx?.flash?.(pos, 0x35fff3)
               game.dmgPopup?.(pos, 'PARRY!', 'parry')
             } else if (game.a?.dodge <= 0) {
@@ -376,6 +385,7 @@ export class NightMonsterSystem {
         }
       }
 
+      if(m.skeleton)m.root.scale.setScalar(1)
       // Snap cleanly to dry ground (or Rabituza courtyard deck)
       p.y = monsterGroundY(p.x, p.z)
     }
@@ -409,13 +419,13 @@ export class NightMonsterSystem {
           if (m.kind === 'wolf') {
             game.parts.wolfFang = (game.parts.wolfFang || 0) + 1
             game.parts.rawMeat = (game.parts.rawMeat || 0) + 1
-          } else {
+          } else if(!m.skeleton) {
             game.parts.crystalCore = (game.parts.crystalCore || 0) + 1
           }
         }
         game.vfx?.emitSparks?.(p, 18, 0xffc84a)
         game.say?.(
-          m.kind === 'wolf'
+          m.skeleton?'Bone Revenant defeated! (+6 shards, +1 food)':m.kind === 'wolf'
             ? 'Shadow Wolf defeated! (+3 shards, +1 Fang, +1 Meat)'
             : 'Crystal Golem shattered! (+6 shards, +1 Crystal Core)',
           3.2,
