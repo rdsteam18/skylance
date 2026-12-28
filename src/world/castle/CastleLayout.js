@@ -33,6 +33,27 @@ export const DUNGEON = Object.freeze({
   x0: -40, x1: -14, z0: -30, z1: 0, floorY: -5, cells: 6, exitX: -80, exitZ: 40,
 })
 
+// Walkable upper wall rampart deck (y = 8.0) & courtyard corner gallery bridges
+export const RAMPART = Object.freeze({
+  y: 8.0,
+  width: 3.6,
+  deckThick: 0.4,
+  railH: 0.9,
+})
+
+// 4 corner courtyard-side helical spiral stairs (100% clear of outer walls, towers & rooms)
+export const SPIRAL_STAIRS = Object.freeze([
+  { id: 'nw', x: -45.0, z: -43.0, rIn: 0.65, rOut: 2.8, steps: 20, topY: 8.0, endAng: -Math.PI * 0.5, bridgeToZ: -46.0 },
+  { id: 'ne', x: 45.0, z: -43.0, rIn: 0.65, rOut: 2.8, steps: 20, topY: 8.0, endAng: -Math.PI * 0.5, bridgeToZ: -46.0 },
+  { id: 'sw', x: -45.0, z: 43.0, rIn: 0.65, rOut: 2.8, steps: 20, topY: 8.0, endAng: Math.PI * 0.5, bridgeToZ: 46.0 },
+  { id: 'se', x: 45.0, z: 43.0, rIn: 0.65, rOut: 2.8, steps: 20, topY: 8.0, endAng: Math.PI * 0.5, bridgeToZ: 46.0 },
+])
+
+// Walkable underground dungeon stairwell cut through the west side of the Barracks floor
+export const DUNGEON_STAIR = Object.freeze({
+  x0: -38.5, x1: -34.5, z0: -9.5, z1: 4.5, topY: 0.2, botY: -5.0, steps: 16,
+})
+
 // Door descriptors (orange hinged doors + purple secret doors from castle_map.png)
 export const DOORS = Object.freeze([
   { id: 'gate', x: 0, z: 56, w: 6.2, h: 5.0, axis: 'x', kind: 'portcullis' },
