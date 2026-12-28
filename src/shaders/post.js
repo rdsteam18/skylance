@@ -107,7 +107,7 @@ export function post(renderer, scene) {
     for(int i=0;i<8;i++){float j=float(i)*2.4;vec2 p=vec2(cos(j),sin(j))*texel*(3.+float(i));
      float delta=(z-dep(v+p))/max(.0001,1.-z);
      occ+=smoothstep(.008,.055,delta)*(1.-smoothstep(.08,.3,delta));}
-    col*=1.-.045*occ;
+    col*=1.-.085*occ;
    }
    if(blur>0.){
     vec4 old=previous*inv*vec4(v*2.-1.,z*2.-1.,1.);
@@ -122,25 +122,27 @@ export function post(renderer, scene) {
   }
   if(bloom){
    vec3 glow=vec3(0.);
-   for(int i=0;i<12;i++){float j=float(i);vec2 p=v+vec2(cos(j*2.4),sin(j*2.4))*texel*(2.+j*1.7);glow+=max(tap(p)-1.32,0.);}
-   col+=min(glow*.02,vec3(.7));
+   for(int i=0;i<12;i++){float j=float(i);vec2 p=v+vec2(cos(j*2.4),sin(j*2.4))*texel*(2.+j*1.7);glow+=max(tap(p)-1.24,0.);}
+   col+=min(glow*.024,vec3(.78));
   }
   if(sun.x>-.1&&sun.x<1.1&&sun.y<1.2&&sun.y>0.){
    float s=0.;vec2 delta=sun-v;
    for(int i=0;i<32;i++){if(i>=rays)break;vec2 p=v+delta*(float(i)/float(rays))*.85;s+=step(.99999,dep(p));}
-   col+=vec3(1.,.62,.23)*s/float(rays)*.15*max(0.,1.-length(delta));
+   col+=vec3(1.,.62,.23)*s/float(rays)*.16*max(0.,1.-length(delta));
    // Subtle anamorphic sun lens flare streak + ghost halo
    float anam=exp(-abs(v.y-sun.y)*48.)*exp(-abs(v.x-sun.x)*2.4);
    vec2 ghost=1.-sun;
    float gdist=length(v-ghost);
    float halo=exp(-gdist*gdist*95.);
-   col+=(vec3(1.,.78,.45)*anam*.14+vec3(.45,.75,1.)*halo*.06)*step(.9999,dep(clamp(sun,0.,1.)));
+   col+=(vec3(1.,.78,.45)*anam*.15+vec3(.45,.75,1.)*halo*.07)*step(.9999,dep(clamp(sun,0.,1.)));
   }
-  // Subtle split-tone cinematic Golden Hour color grading (warm highlights / cool shadows)
+  // Cinematic Golden Hour split-tone + subtle vibrance & crisp contrast
   float luma=dot(col,vec3(.2126,.7152,.0722));
-  vec3 grade=mix(vec3(.96,.99,1.05),vec3(1.04,1.0,.94),smoothstep(.15,.75,luma));
+  vec3 grade=mix(vec3(.94,.99,1.06),vec3(1.05,1.0,.93),smoothstep(.15,.75,luma));
   col*=grade;
-  col*=1.-.3*dot(v-.5,v-.5);gl_FragColor=vec4(col,1.);
+  col=mix(vec3(luma),col,1.14);
+  col=max(col,0.);
+  col*=1.-.26*dot(v-.5,v-.5);gl_FragColor=vec4(col,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
  }`,

@@ -12,7 +12,7 @@ export function ocean(scene) {
     proj = new T.Matrix4(),
     wake = V(),
     _tmpDir = V()
-  const g = new T.PlaneGeometry(560, 860, 166, 224).rotateX(-Math.PI / 2)
+  const g = new T.PlaneGeometry(580, 880, 220, 260).rotateX(-Math.PI / 2)
   const p = g.attributes.position,
     depth = []
   for (let i = 0; i < p.count; i++)
@@ -21,6 +21,8 @@ export function ocean(scene) {
   const mat = tslMode
     ? createTSLWaterMaterial(ripples.texture)
     : new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
         uniforms: {
           clock,
           sunDir,
@@ -30,31 +32,81 @@ export function ocean(scene) {
           proj: { value: proj },
           reflectOn: { value: false },
         },
-        vertexShader: `uniform float clock;uniform vec3 wake;attribute float waterDepth;varying vec3 P,N;varying float depth;
- void wave(vec2 d,float k,float amp,float speed){
-  float a=k*dot(P.xz,d)+clock*speed;P.xz+=d*cos(a)*amp*.5;P.y+=amp*sin(a);N.xz-=d*k*amp*cos(a);
+        vertexShader: `uniform float clock;uniform vec3 wake;attribute float waterDepth;varying vec3 P,N;varying float depth,crest;
+ void wave(vec2 d,float k,float amp,float speed,float swell){
+  float a=k*dot(P.xz,d)+clock*speed;
+  float h=amp*swell;
+  P.xz+=d*cos(a)*h*.55;
+  float dy=h*sin(a);
+  P.y+=dy;
+  crest+=max(0.,sin(a))*h;
+  N.xz-=d*k*h*cos(a);
  }
- void main(){P=(modelMatrix*vec4(position,1.)).xyz;N=vec3(0.,1.,0.);depth=waterDepth;
- wave(vec2(.83,.55),1.,.14,1.65);wave(vec2(.2,-.98),2.12,.065,2.);wave(vec2(.9,.44),4.6,.03,3.);
- float r=distance(P.xz,wake.xz);P.y+=.1*exp(-r*.3)*sin(r*5.-clock*6.);
- gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
-        fragmentShader: `uniform sampler2D image,rippleTex;uniform bool reflectOn;uniform mat4 proj;uniform vec3 sunDir; uniform float clock;varying float depth;varying vec3 P,N;
- void main(){vec3 n=normalize(N);vec3 eye=normalize(cameraPosition-P);vec3 r=reflect(-eye,n);
- float rip=texture2D(rippleTex,fract(P.xz*.015+.5)).r-.5;
- n=normalize(n+vec3(rip*.18,0.,rip*.18));
- float fresnel=.08+.92*pow(1.-max(dot(n,eye),0.),4.);
- vec3 sky=mix(vec3(1.8,.98,.55),vec3(.09,.42,.69),smoothstep(0.,.65,r.y));
- vec4 q=proj*vec4(P,1.);vec2 uv=q.xy/q.w*.5+.5+n.xz*.033;
- if(reflectOn&&all(lessThan(abs(uv-.5),vec2(.5))))sky=texture2D(image,uv).rgb;
- vec3 sea=mix(vec3(.12,.72,.67),vec3(.014,.137,.227),smoothstep(0.,4.,depth+.3*n.x));
- float foam=1.-smoothstep(.04,.55,depth+n.z+.14*sin(clock+P.x));
- vec3 color=mix(sea,sky,fresnel)+vec3(1.,.72,.36)*pow(max(0.,dot(r,sunDir)),110.)*4.+foam;
- gl_FragColor=vec4(mix(color,vec3(1.,.7,.44),smoothstep(80.,270.,distance(P,cameraPosition))),1.);
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
+ void main(){
+  P=(modelMatrix*vec4(position,1.)).xyz;
+  N=vec3(0.,1.,0.);
+  depth=waterDepth;
+  crest=0.;
+  float swell=smoothstep(0.05,1.8,depth);
+  // 5 layered rolling Gerstner waves (visible lehre in ocean, lakes, and rivers)
+  wave(vec2(.84,.54),0.32,.26,1.35,0.45+0.55*swell);
+  wave(vec2(-.42,.91),0.68,.15,1.85,0.45+0.55*swell);
+  wave(vec2(.28,-.96),1.38,.09,2.35,0.5+0.5*swell);
+  wave(vec2(.92,.39),2.65,.05,2.95,0.65+0.35*swell);
+  wave(vec2(-.78,-.62),4.4,.026,3.6,0.75+0.25*swell);
+  // Expanding concentric wake ring around swimming player
+  float r=distance(P.xz,wake.xz);
+  float ring=exp(-r*.22)*sin(r*4.8-clock*6.5)*smoothstep(0.,0.35,depth);
+  P.y+=.12*ring;
+  crest+=max(0.,ring)*.28;
+  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+ }`,
+        fragmentShader: `uniform sampler2D image,rippleTex;uniform bool reflectOn;uniform mat4 proj;uniform vec3 sunDir;uniform float clock;varying float depth,crest;varying vec3 P,N;
+ float caustic(vec2 uv,float t){
+  float c1=sin(uv.x*2.4+t*1.6+sin(uv.y*1.9-t*1.1));
+  float c2=cos(uv.y*2.7-t*1.4+cos(uv.x*2.1+t*1.2));
+  return pow(max(0.,(c1+c2)*.5),3.);
+ }
+ void main(){
+  vec3 n=normalize(N);
+  vec3 eye=normalize(cameraPosition-P);
+  vec3 r=reflect(-eye,n);
+  // Dual-octave scrolling ripple micro-normals for sparkling surface detail
+  float rip1=texture2D(rippleTex,fract(P.xz*.022+vec2(clock*.015,clock*.008))).r-.5;
+  float rip2=texture2D(rippleTex,fract(P.xz*.048-vec2(clock*.011,-clock*.014))).r-.5;
+  float micro=sin(P.x*2.1+clock*2.2)*cos(P.z*1.9-clock*1.8)*.04;
+  n=normalize(n+vec3((rip1+rip2)*.22+micro,0.,(rip1-rip2)*.22-micro));
+  float fresnel=.06+.94*pow(1.-max(dot(n,eye),0.),4.);
+  vec3 sky=mix(vec3(1.85,1.08,.62),vec3(.07,.44,.76),smoothstep(0.,.62,r.y));
+  vec4 q=proj*vec4(P,1.);
+  vec2 uv=q.xy/q.w*.5+.5+n.xz*.038;
+  if(reflectOn&&all(lessThan(abs(uv-.5),vec2(.5))))sky=texture2D(image,uv).rgb;
+  // Clear turquoise shallows grading into rich deep sapphire ocean
+  float absorb=smoothstep(0.,4.5,depth+.28*n.x);
+  vec3 shallowCol=vec3(.11,.78,.72);
+  vec3 deepCol=vec3(.012,.16,.29);
+  vec3 sea=mix(shallowCol,deepCol,absorb);
+  // Animated sunlit underwater caustics in lakes, rivers, and coastal shallows
+  float cVal=caustic(P.xz*.65,clock)+caustic(P.xz*1.12+vec2(3.7,-1.9),clock*1.25)*.6;
+  sea+=vec3(.24,.58,.52)*cVal*(1.-absorb)*0.42;
+  // Breaking shoreline surf foam + rolling wave-crest whitecaps
+  float waveBand=sin(depth*7.5-clock*3.2+sin(P.x*.35+P.z*.28)*1.6)*.5+.5;
+  float shoreFoam=(1.-smoothstep(.02,.52,depth+n.z*.22))*(0.55+0.45*waveBand);
+  float whitecap=smoothstep(.20,.44,crest)*(0.55+0.45*smoothstep(-0.3,0.4,rip1+rip2));
+  float foam=clamp(shoreFoam+whitecap*.72,0.,1.);
+  // Dual-lobe crisp golden sun glitter path across rolling waves
+  float specTight=pow(max(0.,dot(r,sunDir)),240.)*6.5;
+  float specWide=pow(max(0.,dot(r,sunDir)),28.)*0.65;
+  vec3 color=mix(sea,sky,fresnel)+vec3(1.,.82,.52)*(specTight+specWide)+vec3(.92,.97,1.)*foam*0.85;
+  color=mix(color,vec3(1.,.76,.52),smoothstep(95.,310.,distance(P,cameraPosition)));
+  float alpha=clamp(smoothstep(0.01,0.34,depth)*0.94+foam*0.5,0.,0.97);
+  gl_FragColor=vec4(color,alpha);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
  }`,
       })
   const plane = shape(scene, g, mat, 180, -1.65, -120)
+  plane.renderOrder = 5
   plane.castShadow = plane.receiveShadow = false
   let rippleTick = 0
   return (renderer, cam, pos, quality) => {
@@ -62,10 +114,10 @@ export function ocean(scene) {
     // Disturb ping-pong ripple buffer near shoreline/wake
     rippleTick++
     if (rippleTick % 2 === 0) {
-      if (pos.y < 1.2 || pos.x > 60) {
+      if (pos.y < -0.2 || pos.x > 60) {
         const u = ((pos.x * 0.015 + 0.5) % 1 + 1) % 1
         const v = ((pos.z * 0.015 + 0.5) % 1 + 1) % 1
-        ripples.disturb(u, v, 2, 0.7)
+        ripples.disturb(u, v, 2, 0.75)
       }
       ripples.step()
     }

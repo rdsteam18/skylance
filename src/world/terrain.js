@@ -109,6 +109,19 @@ export function ground(x, z) {
   h = lerp(h, 1.5, rectBlend(x, z, -96, -210, 18, 18, 18))
   h = lerp(h, 1.5, rectBlend(x, z, -85, -305, 26, 26, 18))
   h = lerp(h, 1.5, rectBlend(x, z, -85, -268, 10, 18, 12))
+  // Emerald Lake (-56, -54) — swimmable inland lake near Golden Plains
+  const eLake = 1 - smoothstep(hypot((x + 56) / 22, (z + 54) / 15), 0.55, 1.15)
+  h = lerp(h, -4.4, eLake)
+  // Azure Lake (48, -18) — swimmable coastal lake east of Firstia
+  const aLake = 1 - smoothstep(hypot((x - 48) / 20, (z + 18) / 16), 0.55, 1.15)
+  h = lerp(h, -4.6, aLake)
+  // Silver River — winding swimmable river connecting Azure Lake out into the ocean
+  if (x > 42 && x < 142) {
+    const rz = -18 - 8 * smoothstep(x, 48, 130) + sin(x * 0.085) * 4.2
+    const riv = 1 - smoothstep(abs(z - rz), 4.0, 11.0)
+    const endFade = smoothstep(x, 42, 54)
+    h = lerp(h, -3.9, riv * endFade)
+  }
   return h
 }
 export function floorAt(x, z) {
@@ -125,6 +138,8 @@ export function floorAt(x, z) {
   if (hypot(x - 88, z + 260) < 14.3 || (abs(x - 88) < 2.6 && z >= -248 && z <= -225)) return 0.2
   // Tidewatch Harbor extended ocean pier (x=74..144, z=-85)
   if (abs(z + 85) < 2.4 && x >= 74 && x <= 144) return 0.55
+  // Rabituza Sky Citadel raised summit courtyard (-85, -305, radius 22m, +1.08m above 1.5m plateau)
+  if (hypot(x + 85, z + 305) < 22.0) return 2.58
   if (z < -233 && z > -330 && (abs(x - road(z)) < 4.6 || abs(x - 9) < 4.2)) return max(0, ground(x, z))
   if (hypot(x + 27, z + 366) < 21) return 0.093
   if (activeBVH) return activeBVH.heightAt(x, z, ground(x, z))
@@ -313,7 +328,8 @@ export function vegetation(scene, obstacles, profile = { grass: 52000, trees: 1 
       (abs(x + 220) < 70 && abs(z + 220) < 74) ||
       (abs(x + 320) < 30 && abs(z - 66) < 30) ||
       hypot(x + 85, z + 305) < 28 ||
-      hypot(x + 96, z + 210) < 20
+      hypot(x + 96, z + 210) < 20 ||
+      ground(x, z) < -1.1
     )
       continue
     if (i % 3 === 0)
@@ -403,7 +419,8 @@ export function vegetation(scene, obstacles, profile = { grass: 52000, trees: 1 
       trailD(x, z) < 1.85 ||
       (abs(x + 220) < 92 && abs(z + 30) < 92) ||
       (abs(x + 220) < 65 && abs(z + 220) < 70) ||
-      hypot(x + 85, z + 305) < 25
+      hypot(x + 85, z + 305) < 25 ||
+      ground(x, z) < -1.1
     )
     dummy.position.set(x, ground(x, z) - 0.045, z)
     dummy.rotation.y = r(0, PI)

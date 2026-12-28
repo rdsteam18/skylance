@@ -29,13 +29,14 @@ export function atmosphere(scene, renderer) {
   float cloud(vec2 p){return .56*noise2(p)+.26*noise2(p*2.45)+.12*noise2(p*5.3)+.06*noise2(p*11.5);}
   void main(){
    vec3 d=normalize(ray);float h=max(d.y,0.);float l=max(dot(d,sun),0.);
-   vec3 col=mix(vec3(1.85,1.03,.53),mix(vec3(.19,.61,.84),vec3(.026,.18,.46),smoothstep(.18,.68,h)),smoothstep(-.015,.29,h));
-   vec2 p=d.xz*2.4/(h+.08)+vec2(.018*t,0.);
-   float a=cloud(p);float shadow=cloud(p+vec2(.16,.25));
-   vec3 clouds=mix(vec3(.67,.52,.55),vec3(2.3,1.68,.97),smoothstep(-.14,.12,a-shadow));
-   col=mix(col,clouds,smoothstep(.53,.63,a)*smoothstep(.01,.095,h)*.88);
-   col+=vec3(1.,.55,.19)*(.15*pow(l,5.)+1.55*pow(l,34.)+3.*pow(l,460.)+9.*smoothstep(.9988,.9991,l));
-   col=mix(col,vec3(.31,.42,.53),rain*.8);col=mix(col,col*vec3(.95,.29,.27),danger*.8);
+   vec3 col=mix(vec3(1.92,1.10,.58),mix(vec3(.18,.64,.89),vec3(.022,.16,.44),smoothstep(.16,.68,h)),smoothstep(-.02,.27,h));
+   vec2 p=d.xz*2.3/(h+.075)+vec2(.021*t,.004*t);
+   float a=cloud(p);float shadow=cloud(p+vec2(.14,.22));
+   float rim=smoothstep(.46,.62,a)*(1.-smoothstep(.60,.74,a))*pow(l,2.)*1.2;
+   vec3 clouds=mix(vec3(.58,.49,.56),vec3(2.45,1.82,1.12),smoothstep(-.15,.11,a-shadow))+vec3(1.0,.82,.46)*rim;
+   col=mix(col,clouds,smoothstep(.50,.63,a)*smoothstep(.008,.09,h)*.92);
+   col+=vec3(1.,.62,.24)*(.18*pow(l,4.)+1.65*pow(l,30.)+3.2*pow(l,420.)+10.*smoothstep(.9987,.9991,l));
+   col=mix(col,vec3(.30,.40,.52),rain*.8);col=mix(col,col*vec3(.95,.29,.27),danger*.8);
    gl_FragColor=vec4(col,1.);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
