@@ -193,7 +193,7 @@ async function main() {
   const worldFX = (game.worldFX = buildWorldInteractions(scene))
   // 180x180m 31-house Village (placed west of rail line, zero overlap) + Your House courtyard dummy
   const westVillage = (game.westVillage = new Village({ seed: 2026, envMap: scene.environment }))
-  westVillage.group.position.set(-220, floorAt(-220, -30), -30)
+  westVillage.group.position.set(-220, floorAt(-220, -30) + 0.04, -30)
   scene.add(westVillage.group)
   // Stage 1 Castle (north of the 31-house Village, clear of the Iron Rail line)
   game.castle = new CastleBuilder(scene)
@@ -204,7 +204,7 @@ async function main() {
     envMap: scene.environment,
     ground: (lx, lz) => 0,
   }))
-  villageWildlife.group.position.set(-220, floorAt(-220, -30), -30)
+  villageWildlife.group.position.set(-220, floorAt(-220, -30) + 0.04, -30)
   const bagUI = (game.bagUI = new InventoryUI(survival, {
     getPosition: () => ({
       x: game.pos.x - villageWildlife.group.position.x,
@@ -218,7 +218,7 @@ async function main() {
     },
   }))
   const dummyGroup = new T.Group()
-  dummyGroup.position.set(-220, floorAt(-220, -86), -86)
+  dummyGroup.position.set(-220, floorAt(-220, -86) + 0.04, -86)
   const dPost = new T.Mesh(new T.CylinderGeometry(0.14, 0.16, 1.9, 8), new T.MeshStandardMaterial({ color: 0x6b4a2f }))
   dPost.position.y = 0.95
   const dArm = new T.Mesh(new T.BoxGeometry(1.3, 0.16, 0.16), new T.MeshStandardMaterial({ color: 0x8a6238 }))

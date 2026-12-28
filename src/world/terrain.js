@@ -27,7 +27,9 @@ import { road, trailD, arena, coast, track, length } from './layout.js'
 import { surface, gust, applyTriplanarCliff } from '../shaders/surfaces.js'
 import { packedTextures } from '../shaders/texture-pack.js'
 import { activeBVH } from './bvh.js'
-const N = 257,
+const X0 = -640,
+  Z0 = -512,
+  N = 449,
   H = 385
 const f = new FastNoiseLite(273)
 f.SetFrequency(0.014)
@@ -39,8 +41,8 @@ function makeHeight() {
     water = h.slice()
   for (let j = 0; j < H; j++)
     for (let i = 0; i < N; i++) {
-      const x = i * 2 - 256,
-        z = j * 2 - 512
+      const x = i * 2 + X0,
+        z = j * 2 + Z0
       const wild = smoothstep(abs(x), 76, 220),
         n = noise(x, z)
       const d = min(abs(x - road(z)), abs(x - 13), trailD(x, z))
@@ -73,22 +75,39 @@ function makeHeight() {
     }
   }
   return (x, z) => {
-    let u = clamp((x + 256) / 2, 0, N - 1.01),
-      v = clamp((z + 512) / 2, 0, H - 1.01)
+    let u = clamp((x - X0) / 2, 0, N - 1.01),
+      v = clamp((z - Z0) / 2, 0, H - 1.01)
     const i = (u | 0) + (v | 0) * N
     u %= 1
     v %= 1
     return lerp(lerp(h[i], h[i + 1], u), lerp(h[i + N], h[i + N + 1], u), v)
   }
 }
+const rectBlend = (x, z, cx, cz, hx, hz, feather) =>
+  1 - smoothstep(max(abs(x - cx) - hx, abs(z - cz) - hz), 0, feather)
 const originalGround = makeHeight()
-export function ground(x,z){
-  let h=originalGround(x,z)
-  const town=1-smoothstep(Math.max(Math.abs(x+70)/24,Math.abs(z-76)/49),1,1.3)
-  h=lerp(h,1.2,town)
-  const castle=1-smoothstep(Math.max(Math.abs(x+320)/38,Math.abs(z-66)/38),1,1.35)
-  h=lerp(h,2,castle)
-  if(x< -92&&x> -290)h=lerp(h,2,1-smoothstep(Math.abs(z-66),5,16))
+export function ground(x, z) {
+  let h = originalGround(x, z)
+  // Firstia west houses district
+  h = lerp(h, 1.2, rectBlend(x, z, -70, 76, 24, 49, 14))
+  // Frontier Keep & west approach road
+  h = lerp(h, 2, rectBlend(x, z, -320, 66, 38, 38, 18))
+  if (x < -92 && x > -290) h = lerp(h, 2, 1 - smoothstep(abs(z - 66), 5, 16))
+  // 31-house western village (180x180m centered at -220, -30)
+  h = lerp(h, 2, rectBlend(x, z, -220, -30, 92, 92, 26))
+  // Connecting avenue between western village north gate and castle drawbridge
+  h = lerp(h, 2, rectBlend(x, z, -220, -135, 8, 18, 12))
+  // Castle Stage 1 plateau (-220, -220) + dungeon escape tunnel exit (-300, -180)
+  h = lerp(h, 2, rectBlend(x, z, -220, -220, 72, 75, 26))
+  h = lerp(h, 2, rectBlend(x, z, -300, -180, 10, 10, 14))
+  // Carve recessed moat channel around castle outer walls so moat water is visible
+  const moat =
+    rectBlend(x, z, -220, -220, 62, 67, 2.2) * (1 - rectBlend(x, z, -220, -220, 53.5, 58.5, 1.5))
+  h = lerp(h, 0.55, moat)
+  // Regional settlements & land boss arenas
+  h = lerp(h, 1.5, rectBlend(x, z, -72, -135, 30, 28, 20))
+  h = lerp(h, 1.5, rectBlend(x, z, -96, -210, 18, 18, 18))
+  h = lerp(h, 1.5, rectBlend(x, z, -85, -305, 26, 26, 18))
   return h
 }
 export function floorAt(x, z) {
@@ -99,6 +118,8 @@ export function floorAt(x, z) {
     (abs(x + 1) < 1.72 && abs(z + 352) < 9.5)
   )
     return 0.53
+  // Castle south drawbridge spanning the recessed moat
+  if (abs(x + 220) < 3.6 && z >= -163.5 && z <= -150.5) return 2.5
   if (z < -233 && z > -330 && (abs(x - road(z)) < 4.6 || abs(x - 9) < 4.2)) return max(0, ground(x, z))
   if (hypot(x + 27, z + 366) < 21) return 0.093
   if (activeBVH) return max(-1.25, activeBVH.heightAt(x, z, ground(x, z)))
@@ -115,8 +136,8 @@ export function landscape(scene, obstacles, optimizer) {
   const A = new T.Color(),
     B = new T.Color(),
     chunks = []
-  for (let x = -256; x < 256; x += 64)
-    for (let z = -512; z < 256; z += 64) {
+  for (let x = X0; x < 256; x += 64)
+    for (let z = Z0; z < 256; z += 64) {
       const g = new T.PlaneGeometry(64, 64, 32, 32).rotateX(-PI / 2)
       const { position: p, uv } = g.attributes,
         colors = []
@@ -275,7 +296,12 @@ export function vegetation(scene, obstacles, profile = { grass: 52000, trees: 1 
       hypot(x + 27, z + 366) < 29 ||
       hypot(x, z - 74) < 42 ||
       (abs(x - 5) < 16 && z < -180) ||
-      (abs(x + 65) < 16 && abs(z + 30) < 30)
+      (abs(x + 65) < 16 && abs(z + 30) < 30) ||
+      (abs(x + 220) < 95 && abs(z + 30) < 95) ||
+      (abs(x + 220) < 70 && abs(z + 220) < 74) ||
+      (abs(x + 320) < 30 && abs(z - 66) < 30) ||
+      hypot(x + 85, z + 305) < 28 ||
+      hypot(x + 96, z + 210) < 20
     )
       continue
     if (i % 3 === 0)
@@ -362,7 +388,10 @@ export function vegetation(scene, obstacles, profile = { grass: 52000, trees: 1 
       abs(x - 13) < 2.5 ||
       x > coast(z) - 6 ||
       hypot(x + 27, z + 366) < 22 ||
-      trailD(x, z) < 1.85
+      trailD(x, z) < 1.85 ||
+      (abs(x + 220) < 92 && abs(z + 30) < 92) ||
+      (abs(x + 220) < 65 && abs(z + 220) < 70) ||
+      hypot(x + 85, z + 305) < 25
     )
     dummy.position.set(x, ground(x, z) - 0.045, z)
     dummy.rotation.y = r(0, PI)

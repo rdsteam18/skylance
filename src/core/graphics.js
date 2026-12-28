@@ -62,7 +62,7 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
  }
  function cull(){
   const pos=camera.position,full=!!profile.shadow
-  for(const c of land.chunks)c.visible=c.position.distanceTo(pos)<Math.min(camera.far+36,290)
+  for(const c of land.chunks)c.visible=c.position.distanceTo(pos)<Math.min(camera.far+48,380)
   for(const o of [...game.rides,...game.crowd,...game.train.cars])o.root.visible=o.root.position.distanceTo(pos)<(full?111:o.id?78:62)
   for(const it of game.fx.items)it.p.visible=!it.broken&&it.p.position.distanceTo(pos)<(full?74:46)
   for(const c of game.cars)c.p.visible=c.p.position.distanceTo(pos)<(full?116:76)

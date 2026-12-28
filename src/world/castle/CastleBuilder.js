@@ -207,8 +207,8 @@ export class CastleBuilder {
   }
 
   _buildConnectingRoad() {
-    // Straight stone road connecting south castle drawbridge toward the 31-house village
-    this._box(0, 0.05, 102, 7.5, 0.14, 68, this.pathMat, false)
+    // Straight stone road connecting south castle drawbridge (z=-152) to north gate of 31-house village (z=-120)
+    this._box(0, 0.02, 84, 7.5, 0.14, 32, this.pathMat, false)
   }
 
   collide(worldPos) {

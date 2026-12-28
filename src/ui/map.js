@@ -103,6 +103,23 @@ function raster(blocks) {
   c.arc(-14, 72, 4.2, 0, TAU)
   c.fillStyle = '#3ec6e8'
   c.fill()
+  // 31-house western village footprint & connecting road
+  c.fillStyle = '#5b6c46'
+  c.fillRect(-310, -120, 180, 180)
+  c.strokeStyle = '#9e8b69'
+  c.lineWidth = 4
+  c.beginPath()
+  c.moveTo(-220, -120)
+  c.lineTo(-220, -152)
+  c.stroke()
+  // Castle Stage 1 moat & walls footprint
+  c.fillStyle = '#26485c'
+  c.fillRect(-283, -288, 126, 136)
+  c.fillStyle = '#6f7378'
+  c.fillRect(-272, -277, 104, 114)
+  // Frontier Keep footprint
+  c.fillStyle = '#7e7869'
+  c.fillRect(-344, 42, 48, 48)
   return base
 }
 export class TacticalMap {
@@ -133,7 +150,7 @@ export class TacticalMap {
     const findPoint = (e) => {
       const b = map.getBoundingClientRect(),
         k = this.worldScale || 1
-      const x = (e.clientX - b.left - b.width / 2) / k - 25 + this.offset.x
+      const x = (e.clientX - b.left - b.width / 2) / k - 115 + this.offset.x
       const z = (e.clientY - b.top - b.height / 2) / k - 139 + this.offset.z
       const nearest = sites
         .filter((p) => this.filters.has('flag') && distance(p, { x, z }) * k < 14)
@@ -202,9 +219,9 @@ export class TacticalMap {
       canvas.height = h * 2
     }
     const c = canvas.getContext('2d'),
-      k = big ? min(w / 441, h / 624) * this.scale : w / 102
+      k = big ? min(w / 560, h / 624) * this.scale : w / 102
     if (big) this.worldScale = k
-    const center = big ? V(-25 + this.offset.x, 0, -139 + this.offset.z) : pos,
+    const center = big ? V(-115 + this.offset.x, 0, -139 + this.offset.z) : pos,
       yaw = big ? 0 : cam.yaw
     c.setTransform(2, 0, 0, 2, w, h)
     c.fillStyle = '#15212b'
@@ -216,11 +233,11 @@ export class TacticalMap {
     c.drawImage(this.base, x0, z0, W, H)
     c.strokeStyle = '#e3ebff12'
     c.lineWidth = 0.68 / k
-    for (let n = -500; n <= 300; n += 40) {
+    for (let n = -640; n <= 300; n += 40) {
       c.beginPath()
       c.moveTo(n, -510)
       c.lineTo(n, 255)
-      c.moveTo(-320, n)
+      c.moveTo(-640, n)
       c.lineTo(266, n)
       c.stroke()
     }
@@ -255,14 +272,17 @@ export class TacticalMap {
       for (let [label, x, z] of [
         ['GOLDEN PLAINS', -68, 7],
         ['FIRSTIA OUTPOST', -12, 92],
+        ['WEST VILLAGE', -220, -30],
+        ['ROYAL CASTLE', -220, -220],
+        ['FRONTIER KEEP', -320, 66],
         ['AETHERWIND MILL', -72, -155],
         ['TIDEWATCH HARBOR', 68, -104],
         ['ANCIENT RUINS', -27, -395],
         ['SUNKEN GORGE', -96, -230],
         ['MOONLIT SHRINE', 88, -280],
-        ['RABITUZA CITADEL', -18, -320],
+        ['RABITUZA CITADEL', -85, -330],
         ['COASTAL ROAD', 86, -117],
-        ['RAILWAY BRIDGE', -57, -305],
+        ['RAILWAY BRIDGE', -15, -278],
       ]) {
         c.font = '600 12px "Barlow Condensed"'
         c.fillStyle = '#e5edf4da'

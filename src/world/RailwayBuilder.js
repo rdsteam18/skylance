@@ -68,7 +68,7 @@ export function buildRailwayNetwork(scene) {
   // 2. Grand Raised Boarding Stations at Firstia, Aetherwind, Tidewatch & Citadel
   const stationSpecs = [
     ...VILLAGE_STATIONS.map((s) => ({ ...s, label: s.name })),
-    { id: 'citadel', name: 'Rabituza Citadel Station', x: BOSS_ARENAS[3].x + 24, z: BOSS_ARENAS[3].z + 18 },
+    { id: 'citadel', name: 'Rabituza Citadel Station', x: 7.5, z: -352 },
   ]
   for (const st of stationSpecs) {
     const y = floorAt(st.x, st.z)
