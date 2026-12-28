@@ -98,14 +98,14 @@ export class DemodogMonsterSystem {
           this.monsters.push(m)
 
           // Register into unified CombatTargetRegistry for melee, crossbow & vehicle hits!
-          this.game?.combatRegistry?.register?.({
+          m.combatTarget = this.game?.combatRegistry?.register?.({
             kind: 'demodog',
             radius: 1.0,
             isAlive: () => m.alive,
             getPos: () => m.root.position,
             takeDamage: ({ amount, hitPoint, dirX, dirZ, knockback, game: g }) => {
               if (!m.alive) return
-              m.hp -= amount
+              m.hp = Math.max(0,m.hp-amount)
               m.knock.set((dirX || 0) * (knockback || 8), 0, (dirZ || 0) * (knockback || 8))
               g?.sound?.play?.('hit')
               g?.dmgPopup?.(hitPoint, String(Math.round(amount)), 'hit')

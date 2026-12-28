@@ -444,8 +444,9 @@ export class LawAndJailSystem {
       const o = this.officers[i]
       if (!o.alive) continue
 
-      const dx = px - o.x
-      const dz = pz - o.z
+      const monster=game.armyPatrol?.nearest(o.mesh.position)
+      const dx=(monster?.root.position.x ?? px)-o.x
+      const dz=(monster?.root.position.z ?? pz)-o.z
       const dist = Math.hypot(dx, dz)
 
       if (dist > 2.2) {
@@ -483,7 +484,16 @@ export class LawAndJailSystem {
 
       const bob = dist > 2.2 ? Math.abs(Math.sin(time * 8 + o.phase)) * 0.08 : 0
       o.mesh.position.set(o.x, o.y + bob, o.z)
-      o.mesh.rotation.y = Math.atan2(px - o.x, pz - o.z)
+      o.mesh.rotation.y = Math.atan2(dx,dz)
+      if(monster){
+        o.atkCooldown-=step
+        if(dist<2.7 && o.atkCooldown<=0){
+          game.armyPatrol.strike(game,monster,21,o)
+          o.atkCooldown=1.15
+        }
+        continue
+      }
+
 
       if (dist <= OFFICER_NEARBY_RANGE) nearby++
 

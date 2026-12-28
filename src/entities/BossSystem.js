@@ -342,11 +342,13 @@ export class LycagonBoss {
     this.maxRadius = 17.2 // Inside 18.2m golden courtyard & 20.5m watchtowers
     this.root = group(scene, a.x, this.deckY, a.z)
 
-    this.furMat = new T.MeshStandardMaterial({ color: 0x100e17, roughness: 0.72, metalness: 0.25 })
+    this.furMat = new T.MeshStandardMaterial({ color: 0x63577c, roughness: 0.72, metalness: 0.25 })
     const armor = new T.MeshPhysicalMaterial({ color: 0x3a3b4c, metalness: 0.9, roughness: 0.22, clearcoat: 0.85 })
     // 4.5m sleek armored wolf body
-    box(this.root, this.furMat, 0, 1.85, 0, 1.65, 1.45, 4.5)
-    box(this.root, armor, 0, 2.38, -0.4, 1.78, 0.55, 2.6)
+    ball(this.root,this.furMat,0,1.85,0,.96,.84,2.43)
+    ball(this.root,this.furMat,0,2.14,-1.56,1.1,1.18,1.24)
+    ball(this.root,this.furMat,0,2.04,2.75,.35,.4,1.24).rotation.x=.28
+    ball(this.root,armor,0,2.49,-.4,1.01,.42,1.63)
     // Twin spectral shadow-blades mounted on shoulders
     for (const sx of [-1.15, 1.15]) {
       const blade = box(this.root, glow(0xd946ef, 3.4), sx, 2.95, -0.6, 0.14, 1.6, 0.48)
@@ -354,7 +356,17 @@ export class LycagonBoss {
       blade.rotation.z = sx > 0 ? -0.35 : 0.35
     }
     this.head = group(this.root, 0, 2.45, -2.55)
-    box(this.head, this.furMat, 0, 0, 0, 1.15, 0.95, 1.45)
+    ball(this.head,this.furMat,0,0,0,.78,.719,.92)
+    ball(this.head,this.furMat,0,-.24,-.82,.48,.327,.66)
+    ball(this.head,armor,0,-.16,-1.36,.32,.18,.178)
+    for(const s of [-1,1]){
+      cyl(this.head,this.furMat,s*.54,.65,.12,0,.31,1.08,6).rotation.z=-s*.29
+      cyl(this.head,0xffeecd,s*.32,-.55,-1.12,.083,0,.45,6)
+      for(const z of [-1.55,1.55]){
+        ball(this.root,this.furMat,s*.62,1.39,z,.413,.75,.53)
+        ball(this.root,armor,s*.62,.2,z-.12,.335,.234,.48)
+      }
+    }
     this.eyeMat = new T.MeshStandardMaterial({ color: 0xff2c6a, emissive: 0xff2c6a, emissiveIntensity: 4.2 })
     for (const sx of [-0.36, 0.36]) {
       const eye = new T.Mesh(new T.SphereGeometry(0.14, 8, 8), this.eyeMat)
@@ -395,7 +407,7 @@ export class LycagonBoss {
     const cloneMat = new T.MeshBasicMaterial({ color: 0xd946ef, transparent: true, opacity: 0.42, wireframe: true })
     for (let i = 0; i < 2; i++) {
       const cg = group(scene, a.x, this.deckY, a.z)
-      box(cg, cloneMat, 0, 1.85, 0, 1.6, 1.4, 4.2)
+      ball(cg,cloneMat,0,1.85,0,.91,.82,2.26)
       cg.visible = false
       this.clones.push(cg)
     }

@@ -28,21 +28,27 @@ export class RegionalBossSystem {
     const deckY = floorAt(a.x, a.z) + 0.3 // Top of stone plinth in WorldExpansion.js
     const root = group(this.scene, a.x, deckY, a.z)
 
-    const torsoMat = new T.MeshStandardMaterial({ color: 0x3b4834, roughness: 0.78 })
-    // Heavy mossy torso
-    box(root, torsoMat, 0, 1.55, 0, 2.35, 1.85, 3.6)
-    // Moss ridge & glowing emerald runes
-    box(root, 0x2d5e32, 0, 2.55, 0.2, 1.9, 0.48, 2.7)
-    box(root, glow(0x62e66b, 3.0), 0, 2.72, -0.5, 0.85, 0.22, 0.85)
-    box(root, glow(0x62e66b, 2.4), -0.9, 1.85, 0, 0.25, 0.35, 1.4)
-    box(root, glow(0x62e66b, 2.4), 0.9, 1.85, 0, 0.25, 0.35, 1.4)
-    // Head + menacing ivory tusks
-    const head = group(root, 0, 1.65, -2.1)
-    box(head, torsoMat, 0, 0, 0, 1.55, 1.3, 1.45)
+    const torsoMat = new T.MeshStandardMaterial({ color: 0x806654, roughness: 0.78 })
+    ball(root,torsoMat,0,1.55,0,1.21,1.09,2.02)
+    ball(root,torsoMat,0,1.72,-1.08,1.26,1.31,1.15)
+    const moss=new T.MeshStandardMaterial({color:0x63863c})
+    for(let i=0;i<6;i++){
+      const z=-1.34+i*.53, y=2.64-i*.106
+      ball(root,moss,0,y,z,.92,.43,.6)
+      cyl(root,glow(0x62e66b,2),0,y+.46,z,0,.189,.62,6).rotation.x=.53
+    }
+    const head=group(root,0,1.65,-2.1)
+    ball(head,torsoMat,0,0,0,.91,.86,.94)
+    ball(head,0x80584b,0,-.22,-.84,.5,.32,.39)
+    for(const s of [-1,1]){
+      ball(head,0x211c29,s*.19,-.2,-1.18,.096,.113,.067)
+      cyl(head,torsoMat,s*.61,.6,.1,.035,.28,.73,6).rotation.z=-s*.62
+      ball(head,moss,s*.43,.49,-.55,.365,.142,.25).rotation.z=s*.29
+    }
     for (const sx of [-0.52, 0.52]) {
       const tusk = cyl(head, 0xf2ead6, sx, -0.22, -0.9, 0.05, 0.18, 1.15, 8)
-      tusk.rotation.x = 1.15
-      ball(head, glow(0x88ff66, 3.8), sx * 0.8, 0.28, -0.74, 0.12)
+      tusk.rotation.x = -.53
+      ball(head, glow(0x88ff66, 3.8), sx * 0.91, 0.28, -0.784, 0.12)
     }
     const legs = []
     for (const sx of [-0.88, 0.88]) {
@@ -88,7 +94,7 @@ export class RegionalBossSystem {
       aura,
       lane,
       bodyMat: torsoMat,
-      baseColor: 0x3b4834,
+      baseColor: 0x806654,
       hp: 360,
       max: 360,
       stagger: 0,

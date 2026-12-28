@@ -1,3 +1,5 @@
+import {buildNightBeast} from '../entities/NightBeast.js'
+import {disposeObject} from '../stability/dispose.mjs'
 // src/story/CursedBattlefieldEvent.js
 // Repeatable Large-Scale Battle Event: "The Blood-Seal of Ashfall Valley"
 // - Ashfall Cursed Valley landmark at (-380, -140) with glowing crimson fissures,
@@ -118,56 +120,32 @@ function makeCavalryRig() {
   return { group: g, legs, armR: rider.armR }
 }
 
-function makeMonsterRig(kind) {
-  const g = new T.Group()
-  if (kind === 'wolf') {
-    const mat = new T.MeshStandardMaterial({ color: 0x1c1324, roughness: 0.82 })
-    const eyeMat = new T.MeshBasicMaterial({ color: 0xff3b5c })
-    const body = new T.Mesh(new T.BoxGeometry(0.55, 0.5, 1.35), mat)
-    body.position.y = 0.65
-    body.castShadow = true
-    const head = new T.Mesh(new T.BoxGeometry(0.42, 0.38, 0.55), mat)
-    head.position.set(0, 0.86, 0.75)
-    const eyeL = new T.Mesh(new T.SphereGeometry(0.06, 6, 6), eyeMat)
-    eyeL.position.set(-0.12, 0.92, 1.02)
-    const eyeR = eyeL.clone()
-    eyeR.position.x = 0.12
-    g.add(body, head, eyeL, eyeR)
-    return { group: g, armR: head, body }
+function makeMonsterRig(kind, detail) {
+  if(kind==='swordsman'){
+    const rig=makeHumanRig(0x675374,0xb91c1c,{shield:false,scale:1.06})
+    const torso=rig.group.children[0]
+    torso.geometry.dispose()
+    torso.geometry=new T.DodecahedronGeometry(.36,1).scale(1,1.29,.7)
+    detail?.(torso.material,true)
+    for(const sign of [-1,1]){
+      const spike=new T.Mesh(new T.ConeGeometry(.095,.39,6),torso.material)
+      spike.position.set(sign*.18,1.98,0)
+      spike.rotation.z=-sign*.55
+      rig.group.add(spike)
+    }
+    return rig
   }
-  if (kind === 'brute') {
-    const mat = new T.MeshStandardMaterial({
-      color: 0x2d1b36,
-      roughness: 0.45,
-      metalness: 0.4,
-    })
-    const crystal = new T.MeshStandardMaterial({
-      color: 0xd946ef,
-      emissive: 0xa21caf,
-      emissiveIntensity: 1.6,
-      roughness: 0.2,
-    })
-    const body = new T.Mesh(new T.BoxGeometry(1.15, 1.45, 0.82), mat)
-    body.position.y = 1.45
-    body.castShadow = true
-    const head = new T.Mesh(new T.DodecahedronGeometry(0.36, 0), crystal)
-    head.position.y = 2.42
-    const armR = new T.Mesh(new T.BoxGeometry(0.38, 1.25, 0.38), crystal)
-    armR.position.set(0.82, 1.55, 0.18)
-    const armL = armR.clone()
-    armL.position.x = -0.82
-    g.add(body, head, armR, armL)
-    return { group: g, armR, body }
-  }
-  // Obsidian swordsman
-  const rig = makeHumanRig(0x1f1824, 0xb91c1c, { shield: false, scale: 1.06 })
-  return { group: rig.group, armR: rig.armR, body: rig.group }
+  const group=new T.Group(),model=new T.Group()
+  model.rotation.y=Math.PI
+  group.add(model)
+  const beast=buildNightBeast(model,kind==='wolf',detail)
+  return {group,beast}
 }
 
-function makeMalakorBoss() {
+function makeMalakorBoss(detail) {
   const g = new T.Group()
   const armor = new T.MeshPhysicalMaterial({
-    color: 0x160f1d,
+    color: 0x65506c,
     metalness: 0.88,
     roughness: 0.26,
     clearcoat: 0.85,
@@ -179,7 +157,8 @@ function makeMalakorBoss() {
     emissiveIntensity: 1.9,
     roughness: 0.25,
   })
-  const torso = new T.Mesh(new T.BoxGeometry(1.65, 2.0, 1.05), armor)
+  const torso = new T.Mesh(new T.DodecahedronGeometry(1,1).scale(1,1.15,.65), armor)
+  detail?.(armor,true)
   torso.position.y = 2.45
   torso.castShadow = true
   const chest = new T.Mesh(new T.OctahedronGeometry(0.34, 0), trim)
@@ -192,18 +171,23 @@ function makeMalakorBoss() {
   const hornR = hornL.clone()
   hornR.position.x = 0.34
   hornR.rotation.z = -0.35
-  const legL = new T.Mesh(new T.BoxGeometry(0.48, 1.5, 0.52), armor)
+  const legL = new T.Mesh(new T.CylinderGeometry(.36,.28,1.5,8), armor)
   legL.position.set(-0.46, 0.75, 0)
   const legR = legL.clone()
   legR.position.x = 0.46
   const armR = new T.Group()
   armR.position.set(1.12, 3.1, 0)
-  const limb = new T.Mesh(new T.BoxGeometry(0.42, 1.65, 0.42), armor)
+  const limb = new T.Mesh(new T.CylinderGeometry(.31,.23,1.65,8), armor)
   limb.position.y = -0.68
   const sword = new T.Mesh(new T.BoxGeometry(0.16, 3.8, 0.42), trim)
   sword.position.set(0, -1.65, 0.95)
   sword.rotation.x = Math.PI * 0.32
-  armR.add(limb, sword)
+  const pauldron=new T.Mesh(new T.DodecahedronGeometry(.57),armor)
+  armR.add(limb,pauldron)
+  const armL=armR.clone()
+  armL.position.x=-1.12
+  g.add(armL)
+  armR.add(sword)
   const ring = new T.Mesh(
     new T.RingGeometry(2.6, 3.1, 32),
     new T.MeshBasicMaterial({ color: 0xff2e44, side: T.DoubleSide, transparent: true, opacity: 0.48 }),
@@ -375,7 +359,7 @@ export class CursedBattlefieldEvent {
     const kinds = ['wolf', 'swordsman', 'brute']
     for (let i = 0; i < count; i++) {
       const kind = kinds[i % kinds.length]
-      const rig = makeMonsterRig(kind)
+      const rig = makeMonsterRig(kind,game?.nightMonsters?.textureBeast)
       const ang = ((i / count) - 0.5) * Math.PI * 0.9
       const dist = 26 + (i % 4) * 3.5
       const x = this.center.x + Math.sin(ang) * dist
@@ -391,8 +375,9 @@ export class CursedBattlefieldEvent {
         cd: Math.random(),
         knock: new T.Vector3(),
       }
+      e.root=e.group
       this.enemies.push(e)
-      game?.combatRegistry?.register?.({
+      e.combatTarget=game?.combatRegistry?.register?.({
         kind: 'cursed_' + kind,
         radius: kind === 'brute' ? 1.15 : 0.78,
         isAlive: () => e.alive,
@@ -414,7 +399,7 @@ export class CursedBattlefieldEvent {
   }
 
   _spawnMalakor(game) {
-    const rig = makeMalakorBoss()
+    const rig = makeMalakorBoss(game?.nightMonsters?.textureBeast)
     const x = this.center.x
     const z = this.center.z - 22
     rig.group.position.set(x, floorAt(x, z), z)
@@ -431,8 +416,9 @@ export class CursedBattlefieldEvent {
       cd: 1.8,
       knock: new T.Vector3(),
     }
+    b.root=b.group
     this.boss = b
-    game?.combatRegistry?.register?.({
+    b.combatTarget=game?.combatRegistry?.register?.({
       kind: 'malakor_boss',
       radius: 1.9,
       isAlive: () => b.alive,
@@ -474,7 +460,10 @@ export class CursedBattlefieldEvent {
   }
 
   _clearUnits() {
-    while (this.unitRoot.children.length) this.unitRoot.remove(this.unitRoot.children[0])
+    for(const m of [...this.enemies,this.boss]){
+      if(m?.combatTarget)this.game?.combatRegistry?.unregister(m.combatTarget)
+    }
+    disposeObject([...this.unitRoot.children],{retain:this.game?.nightMonsters?.sharedMaps||[]})
     this.allies.length = 0
     this.enemies.length = 0
     this.boss = null
@@ -508,11 +497,14 @@ export class CursedBattlefieldEvent {
           target = e
         }
       }
+      const nearby=game.armyPatrol?.nearest(a.group.position,24)
+      if(nearby && a.group.position.distanceToSquared(nearby.root.position)<best)target=nearby
       if (!target && this.boss?.alive) target = this.boss
       if (!target) continue
 
-      const dx = target.group.position.x - a.group.position.x
-      const dz = target.group.position.z - a.group.position.z
+      const goal=(target.root||target.group).position
+      const dx = goal.x - a.group.position.x
+      const dz = goal.z - a.group.position.z
       const d = Math.hypot(dx, dz) || 1
       const speed = a.kind === 'cavalry' ? 11.5 : 4.8
       if (d > (a.kind === 'cavalry' ? 2.4 : 2.1)) {
@@ -532,6 +524,10 @@ export class CursedBattlefieldEvent {
       if (d < 3.0 && a.cd <= 0) {
         a.cd = a.kind === 'cavalry' ? 0.75 : 1.05
         const dmg = a.kind === 'cavalry' ? 28 : 16
+        if(target.root && target.group!==target.root){
+          game.armyPatrol.strike(game,target,dmg,a.group.position)
+          continue
+        }
         target.hp -= dmg
         if (target.knock) target.knock.set((dx / d) * 6, 0, (dz / d) * 6)
         if (target.hp <= 0) {
@@ -588,6 +584,10 @@ export class CursedBattlefieldEvent {
           game.dmgPopup?.(pPos, '-10', 'hurt')
         }
       }
+      if(e.beast){
+        e.beast.pose(time,0,Math.max(0,(e.cd-.95)/.3))
+        e.beast.legs.forEach((leg,i)=>leg.rotation.x=d>2?Math.sin(time*9)*.37*([1,2].includes(i)?-1:1):0)
+      }else if(e.armR)e.armR.rotation.x=e.cd>.88?-1.3:0
       e.group.rotation.y = Math.atan2(dx, dz)
     }
 

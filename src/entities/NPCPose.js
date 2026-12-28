@@ -17,7 +17,15 @@ export function npcPose(p, mode, time, phase, traits) {
   p[B.upperArmL + 2] = 0.07; p[B.upperArmR + 2] = -0.07;
   p[B.forearmL] = -0.16; p[B.forearmR] = -0.16;
 
-  if (mode === 'WALK' || mode === 'RUN') {
+  if (mode === 'STRIKE') {
+    p[B.upperArmR] = -1.29;
+    p[B.forearmR] = -.28;
+    p[B.chest + 1] = .35;
+    p[B.spine] = .21;
+    p[B.upperArmL] = .34;
+    p[B.thighL] = -.19;
+    drop = -.035;
+  } else if (mode === 'WALK' || mode === 'RUN') {
     const run = mode === 'RUN' ? 1 : 0;
     const amp = run ? 0.82 : traits.old ? 0.3 : 0.46;
     for (let i = 0; i < 2; i++) {

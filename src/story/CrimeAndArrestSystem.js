@@ -458,8 +458,9 @@ export class CrimeAndArrestSystem {
       if (!o.alive) continue
       aliveCount++
 
-      const dx = px - o.x
-      const dz = pz - o.z
+      const monster=game.armyPatrol?.nearest(o.mesh.position)
+      const dx=(monster?.root.position.x ?? px)-o.x
+      const dz=(monster?.root.position.z ?? pz)-o.z
       const dist = Math.hypot(dx, dz)
 
       if (dist > 2.2) {
@@ -487,7 +488,16 @@ export class CrimeAndArrestSystem {
       o.y = safeGroundY(o.x, o.z, py)
       const bob = dist > 2.2 ? Math.abs(Math.sin(time * 8 + o.phase)) * 0.08 : 0
       o.mesh.position.set(o.x, o.y + bob, o.z)
-      o.mesh.rotation.y = Math.atan2(px - o.x, pz - o.z)
+      o.mesh.rotation.y = Math.atan2(dx,dz)
+      if(monster){
+        o.atkCooldown-=dt
+        if(dist<2.7 && o.atkCooldown<=0){
+          game.armyPatrol.strike(game,monster,21,o)
+          o.atkCooldown=1.15
+        }
+        continue
+      }
+
 
       if (dist <= ATTACK_RANGE) {
         o.atkCooldown -= dt

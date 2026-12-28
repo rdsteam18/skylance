@@ -2,7 +2,6 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import houseURL from '../../models/house.glb?url'
 import roomURL from '../../models/room.glb?url'
-import guardURL from '../../models/samurai.glb?url'
 
 const loader = new GLTFLoader()
 function fit(model, yaw, width, depth, height) {
@@ -17,7 +16,6 @@ function fit(model, yaw, width, depth, height) {
     if (!n.isMesh) return
     n.castShadow = n.receiveShadow = true
     n.material.side = T.DoubleSide
-    if (!width) n.material.metalness = .32
   })
 }
 
@@ -35,11 +33,6 @@ export async function loadWheelerHouse(scene, village, game) {
     mine.replaced = true
     for (const part of [mine.base,mine.upper,mine.roof,mine.pivot]) if (part) part.visible=false
     home.ready = true
-    const {scene:guard} = await loader.loadAsync(guardURL)
-    fit(guard,-Math.PI/2,0,0,2.15)
-    guard.position.add(new T.Vector3(3,0,-62))
-    village.group.add(guard)
-    game.samurai = guard
   } catch (error) { console.warn('Courtyard model unavailable',error) }
 }
 

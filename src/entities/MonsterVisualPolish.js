@@ -477,6 +477,12 @@ export function applyMonsterTextures(game) {
 
   if (!obsidianFur && !ancientStone && !abyssalCarapace) return emptyHandle
 
+  if(game.nightMonsters){
+    game.nightMonsters.textureBeast=(mat,stone)=>applySetToMaterial(mat,stone?ancientStone:obsidianFur)
+    game.nightMonsters.sharedMaps=[obsidianFur,ancientStone].flatMap(set=>
+      set?[set.bumpMap,set.roughnessMap,set.emissiveMap]:[])
+  }
+
   // 1. Night Monsters (Shadow Wolves & Crystal Golems)
   const nightMonsters = game.nightMonsters?.monsters
   if (Array.isArray(nightMonsters)) {

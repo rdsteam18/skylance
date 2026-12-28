@@ -1,3 +1,4 @@
+import {buildNightBeast} from './NightBeast.js'
 import * as T from 'three'
 import {buildRevenant} from './BoneRevenant.js'
 import { box, cyl, ball, group, PI, V, clamp, damp } from '../core/kit.js'
@@ -132,48 +133,18 @@ export class NightMonsterSystem {
 
     let accentMat
     let legs = []
-    let skeleton
+    let skeleton, beast
     if(kind==='skeleton'){
       skeleton=buildRevenant(root)
       accentMat=skeleton.eyes
-    }else if (isWolf) {
-      const furMat = new T.MeshStandardMaterial({ color: 0x16141e, roughness: 0.78 })
-      accentMat = new T.MeshStandardMaterial({
-        color: 0xff2c38,
-        emissive: 0xff2c38,
-        emissiveIntensity: 3.4,
-      })
-      box(root, furMat, 0, 0.68, 0, 0.46, 0.44, 1.18)
-      ball(root, furMat, 0, 0.85, -0.68, 0.24, 0.22, 0.3)
-      for (const ox of [-0.1, 0.1]) {
-        const eye = new T.Mesh(new T.SphereGeometry(0.055, 6, 6), accentMat)
-        eye.position.set(ox, 0.9, -0.9)
-        root.add(eye)
-      }
-      for (const ox of [-0.16, 0.16]) {
-        for (const oz of [-0.42, 0.42]) {
-          legs.push(cyl(root, 0x121018, ox, 0.34, oz, 0.06, 0.08, 0.68, 6))
-        }
-      }
-    } else {
-      const bodyMat = new T.MeshStandardMaterial({ color: 0x1f1d2b, roughness: 0.55, metalness: 0.3 })
-      accentMat = new T.MeshStandardMaterial({
-        color: 0xffa624,
-        emissive: 0xffa624,
-        emissiveIntensity: 3.0,
-      })
-      box(root, bodyMat, 0, 1.35, 0, 1.35, 1.5, 1.05)
-      const core = new T.Mesh(new T.BoxGeometry(0.48, 0.48, 0.2), accentMat)
-      core.position.set(0, 1.45, -0.56)
-      root.add(core)
-      ball(root, 0x1a1826, 0, 2.38, 0, 0.38)
-      for (const ox of [-0.36, 0.36]) {
-        legs.push(box(root, 0x151320, ox, 0.45, 0, 0.42, 0.9, 0.5))
-      }
+    }else{
+      beast=buildNightBeast(root,isWolf,this.textureBeast)
+      legs=beast.legs
+      accentMat=beast.accentMat
     }
 
     const m = {
-      kind, skeleton,
+      kind, skeleton, beast,
       root,
       legs,
       telegraph,
@@ -218,7 +189,7 @@ export class NightMonsterSystem {
     if (!isNight && this.monsters.length > 0) {
       for (const m of this.monsters) {
         game.vfx?.emitSparks?.(m.root.position, 10, 0xffd15c)
-        disposeObject(m.root, { retain: [this.telegraphGeo] })
+        disposeObject(m.root, { retain: [this.telegraphGeo,...(this.sharedMaps||[])] })
       }
       this.monsters.length = 0
       return
@@ -248,7 +219,7 @@ export class NightMonsterSystem {
     for (let i = this.monsters.length - 1; i >= 0; i--) {
       const m = this.monsters[i]
       if (!m || !m.alive) {
-        if (m?.root) disposeObject(m.root, { retain: [this.telegraphGeo] })
+        if (m?.root) disposeObject(m.root, { retain: [this.telegraphGeo,...(this.sharedMaps||[])] })
         this.monsters.splice(i, 1)
         continue
       }
@@ -278,6 +249,8 @@ export class NightMonsterSystem {
       const dx = d > 1e-4 ? rawDx / d : 0
       const dz = d > 1e-4 ? rawDz / d : 1
       const yaw = d > 1e-4 ? Math.atan2(-rawDx, -rawDz) : m.root.rotation.y
+      m.beast?.pose(now,m.state==='wind'?Math.min(1,((isWolf?.52:.78)-m.stateTimer)*4):0,
+        m.state==='recover'&&!m.parried?Math.max(0,1-((isWolf?.42:.72)-m.stateTimer)*3):0)
       m.skeleton?.pose(now,m.parried?'stunned':m.state,m.stateTimer,m.state==='chase'&&d>attackRange&&!playerInDeepWater&&!playerIndoors)
 
       // Safe sanctuary: monsters CANNOT enter houses or attack through closed doors/walls
@@ -309,7 +282,7 @@ export class NightMonsterSystem {
           const moved = Math.hypot(p.x - beforeX, p.z - beforeZ) > 0.004
           if (moved) {
             const stride = isWolf ? 11 : 5
-            m.legs.forEach((l, idx) => (l.rotation.x = Math.sin(now * stride + idx * PI) * (isWolf ? 0.5 : 0.3)))
+            m.legs.forEach((l, idx) => (l.rotation.x = Math.sin(now * stride + (isWolf && idx >= 2 ? 3-idx : idx) * PI) * (isWolf ? 0.5 : 0.3)))
             m.root.scale.y = damp(m.root.scale.y, 1 + Math.sin(now * 8) * 0.035, 10, step)
           } else {
             m.legs.forEach((l) => (l.rotation.x = damp(l.rotation.x, 0, 8, step)))
@@ -436,7 +409,7 @@ export class NightMonsterSystem {
 
   dispose() {
     for (const m of this.monsters) {
-      if (m?.root) disposeObject(m.root, { retain: [this.telegraphGeo] })
+      if (m?.root) disposeObject(m.root, { retain: [this.telegraphGeo,...(this.sharedMaps||[])] })
     }
     this.monsters.length = 0
     this.telegraphGeo?.dispose?.()

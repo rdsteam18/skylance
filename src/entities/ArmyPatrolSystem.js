@@ -16,6 +16,8 @@ const SALUTE_RANGE_SQ = SALUTE_RANGE * SALUTE_RANGE
 const MOBILE_MAX_ACTIVE = 12
 
 const GARRISON_SPECS = [
+  { name:'West Village', cx:-220, cz:-81, archetype:'royal', desktopCount:4, mobileCount:2,
+    radius:16, hp:90, dmg:22, patrolSpeed:2.4, chaseSpeed:6.5, attackRange:2.65, attackCd:1.1 },
   {
     name: 'Castle',
     cx: -220,
@@ -199,7 +201,7 @@ export class ArmyPatrolSystem {
     let bestDistSq = AGGRO_RANGE_SQ
     for (let i = 0; i < monsters.length; i++) {
       const m = monsters[i]
-      if (!m || !m.alive || !m.root) continue
+      if (!this._live(m) || Math.abs(m.root.position.y-s.y)>5) continue
       const mp = m.root.position
       const dx = mp.x - s.x
       const dz = mp.z - s.z
@@ -266,14 +268,103 @@ export class ArmyPatrolSystem {
 
   alarmDelay = 0
 
+  beams = []
+  threats = []
+  _guardPos = new THREE.Vector3()
+
+  _live(m) {
+    return !!m?.root?.visible && m.alive !== false && m.hp > 0
+  }
+
+  refreshThreats(game) {
+    const list = this.threats
+    list.length = 0
+    for (const pack of [game.nightMonsters?.monsters,game.demodogs?.monsters,game.enemies,game.regionalBosses?.bosses]) {
+      if (!pack) continue
+      for (const m of pack) {
+        if (!this._live(m)) continue
+        // Don't clear distant quests while the player is in another region.
+        if ((pack === game.enemies || pack === game.regionalBosses?.bosses) &&
+            game.pos && m.root.position.distanceToSquared(game.pos)>45**2) continue
+        list.push(m)
+      }
+    }
+    if(game.ashfall?.warActive){
+      for(const m of game.ashfall.enemies)if(this._live(m))list.push(m)
+      if(this._live(game.ashfall.boss))list.push(game.ashfall.boss)
+    }
+    if(game.abyssalActive && this._live(game.abyssalBoss))list.push(game.abyssalBoss)
+    if(game.lycagonActive && this._live(game.lycagon))list.push(game.lycagon)
+    return list
+  }
+
+  nearest(p,range=26,height=4) {
+    let target=null,best=range*range
+    for(const m of this.threats){
+      if(!this._live(m))continue
+      const q=m.root.position
+      if(Math.abs(q.y-p.y)>height)continue
+      const d=(q.x-p.x)**2+(q.z-p.z)**2
+      if(d<best){best=d;target=m}
+    }
+    return target
+  }
+
+  strike(game,m,damage,origin) {
+    if(!this._live(m))return
+    const p=m.root.position
+    if(game.enemies?.includes(m))return game.damage(m,damage)
+    if(game.regionalBosses?.bosses?.includes(m))return game.regionalBosses.damageNearby(p,0,damage,6,game)
+    if(m===game.abyssalBoss || m===game.lycagon)return m.damageNearby(p,0,damage,6,game)
+    const dx=p.x-origin.x,dz=p.z-origin.z,d=Math.hypot(dx,dz)||1
+    if(m.combatTarget)return m.combatTarget.takeDamage({amount:damage,hitPoint:p,dirX:dx/d,dirZ:dz/d,knockback:4,game})
+    m.hp-=damage
+    m.hitFlash=.14
+    if(m.knock){m.knock.x+=dx/d*4.5;m.knock.z+=dz/d*4.5}
+    game.vfx?.emitSparks?.(p,8,0xffd15c)
+    game.sound?.play?.(m.kind==='golem'?'clang':'hit')
+    game.dmgPopup?.(p,String(damage),'hit')
+    if(m.hp<=0)this._awardMonsterBounty(m,p,game)
+  }
+
+  defendCastle(game,dt) {
+    for(const guard of game.castleCrown?.guards || []){
+      if(guard.beam){
+        guard.beamTime-=dt
+        guard.beam.visible=guard.beamTime>0
+      }
+      if(guard.dead || !guard.group.visible)continue
+      const p=guard.group.getWorldPosition(this._guardPos)
+      const m=this.nearest(p,32,22)
+      guard.shot=Math.max(0,(guard.shot||0)-dt)
+      if(!m){
+        if(guard.aiming){guard.armR.rotation.x=0;guard.group.rotation.y=guard.preAim}
+        guard.aiming=false
+        continue
+      }
+      if(!guard.aiming)guard.preAim=guard.group.rotation.y
+      guard.aiming=true
+      const q=m.root.position
+      guard.group.rotation.y=Math.atan2(q.x-p.x,q.z-p.z)
+      guard.armR.rotation.x=1.15+Math.max(0,guard.shot-1.2)*2
+      if(guard.shot>0)continue
+      guard.shot=1.65+guard.phase%0.45
+      // Trace the sentry's ranged strike from the rampart to the target.
+      const beam=guard.beam ??= new THREE.Mesh(new THREE.CylinderGeometry(.026,.026,1,5),
+        new THREE.MeshBasicMaterial({color:0xffcc61}))
+      if(!beam.parent){this.scene.add(beam);this.beams.push(beam)}
+      guard.beamTime=.115
+      p.y+=1.55
+      beam.position.lerpVectors(p,q,.5)
+      beam.scale.y=p.distanceTo(q)
+      beam.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP,p.clone().sub(q).normalize())
+      beam.visible=true
+      this.strike(game,m,14,p)
+    }
+  }
+
   _scanVillage(game) {
-    const threats = [
-      ...(game.nightMonsters?.monsters || []),
-      ...(game.enemies || []),
-      ...(game.regionalBosses?.bosses || []),
-      game.abyssalActive && game.abyssalBoss,
-      game.lycagonActive && game.lycagon,
-    ].filter(m => m?.root?.visible && m.alive !== false && m.hp > 0)
+    const threats=this.threats.filter(m=>this._live(m))
     const reported = new Set()
     for (const c of game.crowd || []) {
       if (!c.alive || !threats.length) continue
@@ -321,7 +412,8 @@ export class ArmyPatrolSystem {
     if (step <= 0) return
 
     const t = Number.isFinite(time) ? time : game?.time || 0
-    const monsters = game?.nightMonsters?.monsters
+    const monsters = game ? this.refreshThreats(game) : []
+    if(game)this.defendCastle(game,step)
     this.alarmDelay -= step
     if (game && this.alarmDelay <= 0) {
       this.alarmDelay = 0.25
@@ -405,11 +497,11 @@ export class ArmyPatrolSystem {
 
       // 1) PRIORITY: Monsters vs Soldiers (28m aggro radius)
       let target = s.alarmTarget
-      if (target && ((s.alarmTime -= step) <= 0 || target.alive === false ||
+      if (target && (!monsters.includes(target) || (s.alarmTime -= step) <= 0 || target.alive === false ||
           target.hp <= 0 || !target.root.visible)) target = s.alarmTarget = null
       if (!target && hasMonsters) {
         target = monsters.includes(s.targetMonster) ? s.targetMonster : null
-        if (target && target.alive && target.root) {
+        if (this._live(target)) {
           const mp = target.root.position
           const dx = mp.x - s.x
           const dz = mp.z - s.z
@@ -419,6 +511,9 @@ export class ArmyPatrolSystem {
         }
         if (!target) target = this._findClosestMonster(s, monsters)
       }
+      // A call for help must not pull a defender past a monster already in reach.
+      const immediate = hasMonsters && this.nearest(s,s.attackRange+.35)
+      if(immediate)target=immediate
       s.targetMonster = target
 
       if (target && target.root) {
@@ -441,28 +536,8 @@ export class ArmyPatrolSystem {
           if (s.attackCd <= 0) {
             s.attackCd = s.attackCdMax
             s.swingTimer = 0.42
-            if (game.enemies?.includes(target)) {
-              game.damage(target, s.dmg)
-            } else if (game.regionalBosses?.bosses?.includes(target)) {
-              game.regionalBosses.damageNearby(mp, 0, s.dmg, 6, game)
-            } else if (target === game.abyssalBoss || target === game.lycagon) {
-              target.damageNearby(mp, 0, s.dmg, 6, game)
-            } else {
-            target.hp -= s.dmg
-            target.hitFlash = 0.14
-            if (target.knock && dist > 1e-4) {
-              target.knock.x += (dx / dist) * 4.5
-              target.knock.z += (dz / dist) * 4.5
-            }
-            game?.vfx?.emitSparks?.(mp, 8, 0xffd15c)
-            game?.sound?.play?.(target.kind === 'golem' ? 'clang' : 'hit')
-            game?.dmgPopup?.(mp, String(s.dmg), 'hit')
-
-            if (target.hp <= 0) {
-              this._awardMonsterBounty(target, mp, game)
-              s.targetMonster = null
-            }
-            }
+            this.strike(game,target,s.dmg,s)
+            if(!this._live(target))s.targetMonster=null
           }
           if (s.swingTimer > 0) {
             s.rig.setAnim('attack', t + s.phase)
@@ -566,6 +641,13 @@ export class ArmyPatrolSystem {
   }
 
   dispose() {
+    for(const beam of this.beams){
+      beam.removeFromParent()
+      beam.geometry.dispose()
+      beam.material.dispose()
+    }
+    this.beams.length=0
+    this.threats.length=0
     for (let i = 0; i < this.soldiers.length; i++) {
       const s = this.soldiers[i]
       if (s.rig?.dispose) s.rig.dispose()
