@@ -95,14 +95,16 @@ export function outpost(scene, obstacles) {
     }
     box(p, timber, 0, y + w * 0.26 + 0.16, 0, 0.32, 0.28, d + 1.73)
   }
-  function house(x, z, w, d, floors, angle, color, shop) {
-    const p = group(staticParts, x, ground(x, z), z)
+  function house(x, z, w, d, floors, angle, color, shop, baseY = ground(x, z)) {
+    const p = group(staticParts, x, baseY, z)
     p.rotation.y = angle
     const h = floors * 3.1,
       a = d / 2
-    solid(x, z, angle ? d : w, angle ? w : d, h + 1)
+    solid(x, z, angle ? d : w, angle ? w : d, h + 1, baseY)
     box(p, cream, 0, h / 2, 0, w, h, d)
     box(p, stone, 0, 0.32, 0, w + 0.24, 0.68, d + 0.22)
+    // Deep stone plinth skirt prevents floating corners on sloped terrain
+    box(p, stone, 0, -0.78, 0, w + 0.3, 1.6, d + 0.28)
     for (let s of [-1, 1]) {
       for (let t of [-1, 1]) box(p, timber, s * w * 0.486, h / 2, t * d * 0.493, 0.29, h + 0.17, 0.27)
       box(p, timber, s * w * 0.502, h / 2, 0, 0.17, h, 0.19)
@@ -154,13 +156,13 @@ export function outpost(scene, obstacles) {
       flag(p, w * 0.48, 5.4, a + 0.4, teal)
     }
   }
-  for (let [x, z, w, d, n, a, c, l] of [
+  for (let [x, z, w, d, n, a, c, l, by] of [
     [-10.2, 86, 8, 6, 2, 1, 0x913d28, 'FORGE'],
-    [-10.4, 66, 9, 7, 2, 1, 0x245462, 'FIRSTIA'],
-    [-11.7, 53, 8, 6, 1, 1, 0xae4023],
+    [-10.4, 62.6, 9, 7, 2, 1, 0x245462, 'FIRSTIA'],
+    [-11.7, 50.5, 8, 6, 1, 1, 0xae4023],
     [-16, 35, 10, 8, 2, 1, 0x31485d],
     [10, 91, 7, 6, 2, -1, 0x405161, 'INN'],
-    [8.8, 69, 8, 5, 1, -1, 0x823828, 'RAILWAY'],
+    [8.8, 69, 8, 5, 1, -1, 0x823828, 'RAILWAY', 0.56],
     [24, 65, 8, 6, 2, -1, 0x2b4a58],
     [21, 79, 7, 6, 2, 0, 0xa3462b],
     [-10, 105, 8, 6, 1, 1, 0xa34732],
@@ -172,10 +174,11 @@ export function outpost(scene, obstacles) {
     [21, -202, 8, 7, 2, -1, 0x2d5660, 'CROSSING'],
     [-10, -194, 7, 7, 1, 1, 0xb03d23],
   ])
-    house(x, z, w, d, n, (a * PI) / 2, c, l)
-  // Station clock tower and copper cupola.
-  const tower = group(staticParts, 9.2, 0, 75.4)
-  solid(9.2, 75.4, 3.65, 3.65, 14)
+    house(x, z, w, d, n, (a * PI) / 2, c, l, by)
+  // Station clock tower and copper cupola seated flush on the station apron deck.
+  const towerY = Math.max(0.56, ground(9.2, 75.4))
+  const tower = group(staticParts, 9.2, towerY, 75.4)
+  solid(9.2, 75.4, 3.65, 3.65, 14, towerY)
   box(tower, cream, 0, 5.27, 0, 3.6, 10.55, 3.6)
   for (let i = 0; i < 4; i++) {
     const f = group(tower)
@@ -204,16 +207,21 @@ export function outpost(scene, obstacles) {
   ball(tower, gold, 0, 15.15, 0, 0.31)
   // Bunting, telegraph poles, embroidered road standards and timber fencing.
   for (let z of [76, 60, 40, 98]) {
+    const poleY = {}
     for (let s of [-1, 1]) {
       const x = 4.72 * s
-      cyl(staticParts, timber, x, 2.6, z, 0.105, 0.19, 5.4)
-      cyl(staticParts, gold, x, 5.47, z, 0, 0.23, 0.43)
-      box(staticParts, timber, x - s * 0.43, 4.62, z, 1.19, 0.14, 0.16)
-      if (z !== 40) flag(staticParts, x - s * 0.71, 4.48, z, s === 1 ? red : teal)
-      lantern(staticParts, x, 2.21, z + 0.18)
+      const py = ground(x, z)
+      poleY[s] = py
+      cyl(staticParts, timber, x, py + 2.6, z, 0.105, 0.19, 5.4)
+      cyl(staticParts, gold, x, py + 5.47, z, 0, 0.23, 0.43)
+      box(staticParts, timber, x - s * 0.43, py + 4.62, z, 1.19, 0.14, 0.16)
+      if (z !== 40) flag(staticParts, x - s * 0.71, py + 4.48, z, s === 1 ? red : teal)
+      lantern(staticParts, x, py + 2.21, z + 0.18)
     }
     function cord(i) {
-      return [-4.72 + (i * 9.44) / 15, 5.24 - 0.53 * sin((PI * i) / 15), z]
+      const t = i / 15
+      const base = poleY[-1] * (1 - t) + poleY[1] * t
+      return [-4.72 + t * 9.44, base + 5.24 - 0.53 * sin(PI * t), z]
     }
     for (let i = 0; i < 15; i++) {
       rod(staticParts, dark, cord(i), cord(i + 1), 0.02)
@@ -227,9 +235,10 @@ export function outpost(scene, obstacles) {
       80, 82, 57, 59, 50, 48, 46, 44, 42, 38, 36, 34, 32, 30, 28, 26, 24, 22, 20, 18, 16, 14,
     ]) {
       let x = s * 4.88 + (z < 25 ? -1 : 0)
-      box(staticParts, timber, x, 0.6, z, 0.22, 1.36, 0.24)
-      box(staticParts, gold, x, 1.17, z, 0.235, 0.07, 0.25)
-      for (let y of [0.44, 0.95]) box(staticParts, plank, x, y, z - 1, 0.12, 0.15, 2.2)
+      const fy = ground(x, z)
+      box(staticParts, timber, x, fy + 0.55, z, 0.22, 1.46, 0.24)
+      box(staticParts, gold, x, fy + 1.17, z, 0.235, 0.07, 0.25)
+      for (let y of [0.44, 0.95]) box(staticParts, plank, x, fy + y, z - 1, 0.12, 0.15, 2.2)
     }
   for (let [x, z] of [
     [-4.25, 78],
@@ -239,14 +248,15 @@ export function outpost(scene, obstacles) {
     [-5, 87],
     [-5, 82],
   ]) {
+    const by = ground(x, z)
     for (let i = 0; i < 3; i++) {
       const g = group(
         staticParts,
         x + (i === 2 ? 0.48 : 0),
-        i === 2 ? 1.05 : 0,
+        by + (i === 2 ? 1.0 : 0),
         z + (i === 1 ? 0.94 : 0),
       )
-      cyl(g, plank, 0, 0.51, 0, 0.437, 0.44, 1, 12)
+      cyl(g, plank, 0, 0.5, 0, 0.437, 0.44, 1, 12)
       for (let h of [0.12, 0.79, 0.97]) cyl(g, dark, 0, h, 0, 0.46, 0.46, 0.08, 12)
     }
   }
@@ -256,11 +266,14 @@ export function outpost(scene, obstacles) {
     [-46, -96],
     [36, -142],
   ]) {
-    const g = group(staticParts, x, ground(x, z), z)
+    const wy = ground(x, z)
+    const g = group(staticParts, x, wy, z)
+    // Deep flared stone foundation skirt prevents floating edges on hilly terrain
+    cyl(g, stone, 0, -1.35, 0, 3.25, 3.9, 3.1, 12)
     cyl(g, cream, 0, 6, 0, 1.55, 3.36, 13)
     cyl(g, red, 0, 14.6, 0, 0, 2.85, 4.5)
     for (let h of [3, 6, 9, 12]) cyl(g, timber, 0, h, 0, 3.57 - h * 0.147, 3.57 - h * 0.147, 0.28)
-    const fan = group(scene, x, ground(x, z) + 11.6, z + 2.46)
+    const fan = group(scene, x, wy + 11.6, z + 2.46)
     for (let i = 0; i < 4; i++) {
       const wing = group(fan)
       wing.rotation.z = (i * PI) / 2
@@ -272,22 +285,12 @@ export function outpost(scene, obstacles) {
     wind.push(fan)
     solid(x, z, 4.6, 4.6, 13)
   }
-  for (let i = 0; i < length; i += 1.5) {
-    const v = track(i),
-      d = track(i + 1.5).sub(v)
-    if ((v.z < -232 && v.z > -328) || v.x > 94) {
-      const g = group(staticParts, ...v.toArray())
-      g.rotation.y = Math.atan2(-d.x, -d.z)
-      box(g, stone, 0, -0.61, -0.75, 5.8, 0.67, 1.62)
-      if (i % 9 === 0) {
-        box(g, stone, 0, -6, 0, 4, 11, 2.25)
-        for (let s of [-1, 1]) rod(g, timber, [s * 2, -3, 0], [s * 2, -0.61, -4.5], 0.26)
-      }
-    }
-  }
+  // Rail viaduct decks and piers are now unified cleanly inside RailwayBuilder.js
   for (let z of [72, -204, -352]) {
     const x = z === -352 ? -1 : 9.4
-    box(staticParts, stone, x, 0.25, z, 3.41, 0.62, 19)
+    const minG = Math.min(ground(x, z), ground(x, z - 9.5), ground(x, z + 9.5))
+    const platH = Math.max(0.62, 0.56 - (minG - 0.5))
+    box(staticParts, stone, x, 0.56 - platH * 0.5, z, 3.41, platH, 19)
     for (let j of [-7, 7]) {
       box(staticParts, timber, x, 2.2, z + j, 0.22, 4.5, 0.22)
       lantern(staticParts, x, 3.61, z + j)
@@ -300,7 +303,8 @@ export function outpost(scene, obstacles) {
       q = group(staticParts, x, 0, z)
     q.rotation.y = Math.atan((road(z + 1) - road(z - 1)) / 2)
     box(q, stone, 0, -0.43, 0, 9.16, 0.92, 2.41)
-    if (z % 10 === 0) box(q, stone, 0, -5, 0, 7.7, 9, 1.95)
+    if (z % 10 === 0) box(q, stone, 0, -5.5, 0, 7.7, 10, 1.95)
+    if (z === -234 || z === -330) box(q, stone, 0, -1.2, 0, 10.4, 2.4, 2.8)
     for (let s of [-1, 1]) {
       box(q, 0x756052, s * 4.47, 0.68, 0, 0.123, 0.22, 2.4)
       box(q, dark, s * 4.47, 0.314, 0, 0.135, 0.739, 0.141)
@@ -327,10 +331,12 @@ export function outpost(scene, obstacles) {
     [-22, -350],
     [5.67, -202],
   ]) {
-    cyl(staticParts, timber, x, 0.73, z, 0.27, 0.35, 1.5)
-    cyl(staticParts, dark, x, 1.56, z, 0.53, 0.26, 0.44)
+    const fy = ground(x, z)
+    cyl(staticParts, timber, x, fy + 0.73, z, 0.27, 0.35, 1.5)
+    cyl(staticParts, dark, x, fy + 1.56, z, 0.53, 0.26, 0.44)
+    cyl(staticParts, glow(0xff7d24, 3.2), x, fy + 1.92, z, 0.12, 0.34, 0.52, 7)
     const l = new T.PointLight(0xff8022, 6, 6)
-    l.position.set(x, 2.17, z)
+    l.position.set(x, fy + 2.17, z)
     scene.add(l)
     fire.push(l)
   }
