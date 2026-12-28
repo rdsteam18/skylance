@@ -250,6 +250,7 @@ export class Game {
       parts: this.parts,
       upgrades: this.upgrades,
       mission: this.missionDirector?.serialize?.() || null,
+      weapon: this.weapons?.current?.id || 'sabres',
       settings: this.settings,
     }
     try {
@@ -290,6 +291,18 @@ export class Game {
     location.reload()
   }
   teleport(name) {
+    if (name === 'Your House (Village)') {
+      this.panel = ''
+      this.view = 'play'
+      this.ride = null
+      this.boarding = null
+      const dest = V(-220, floorAt(-220, -82) + 0.3, -82)
+      this.state.relocate(dest)
+      this.pos.copy(dest)
+      this.cam.snap = true
+      this.say('Welcome to Your House & Courtyard! Try the training dummy or [V] to switch weapons.', 4.5)
+      return
+    }
     if (name === 'Act 2: Aetherwind') {
       this.panel = ''
       this.view = 'play'
@@ -392,6 +405,12 @@ export class Game {
       this.menu('map')
       return
     }
+    if (k === 'KeyV') {
+      this.weapons?.cycle?.(1)
+      this.sound.play('latch')
+      this.say('Weapon: ' + (this.weapons?.current?.name || 'Twin sabres'), 1.8)
+      return
+    }
     if (k === 'Tab') {
       const locked = this.polish?.toggleLockOn?.(this)
       if (locked) this.say('Target locked! Press [Tab] to release.', 1.6)
@@ -469,12 +488,22 @@ export class Game {
   }
   attack() {
     const { a, pos, fx } = this
-    this.hero.triggerAttack?.()
+    if (this.weapons && this.weapons.current.id !== 'sabres') {
+      this.weapons.attack()
+    } else {
+      this.hero.triggerAttack?.()
+    }
     a.attack = 0.4
     a.combo = (a.combo + 1) % 3
     a.emote = ''
     this.sound.play('slash')
-    const range = [3.69, 5.1, 3.19][a.kit]
+    const wDef = this.weapons?.current
+    const range = Math.max([3.69, 5.1, 3.19][a.kit], wDef?.reach ? wDef.reach + 1.8 : 0)
+    if (this.dummyPos && distance(pos, this.dummyPos) < range + 1.2) {
+      const dd = (wDef?.damage || 14) + (this.upgrades?.blade || 0) * 6
+      this.dmgPopup?.(this.dummyPos, String(dd), 'crit')
+      this.sound.play('hit')
+    }
     for (let e of this.enemies) {
       if (!e.root.visible || e.hp <= 0 || distance(pos, e.root.position) > range + 1.48) continue
       const d = pos.clone().sub(e.root.position)

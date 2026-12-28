@@ -1,0 +1,85 @@
+// src/world/Village.js  (Three.js r180)
+// Renders VillageData, animates doors and hides roofs while the player is indoors.
+import * as THREE from 'three';
+import { buildVillage, groundAt, collide, rayDistance, houseAt } from './VillageData.js';
+
+export class Village {
+  constructor({ seed = 2026, envMap = null } = {}) {
+    this.world = buildVillage(seed);
+    this.group = new THREE.Group();
+    this._geometries = [];
+    this.material = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.9, metalness: 0, envMap, side: THREE.DoubleSide, flatShading: true,
+    });
+    this._add(this.world.ground, false);
+    this._add(this.world.scenery, true);
+    this.houses = this.world.houses.map((h) => {
+      const view = {
+        data: h,
+        base: this._add(h.base, true),
+        upper: h.upper.p.length ? this._add(h.upper, true) : null,
+        roof: this._add(h.roof, true),
+      };
+      const d = h.door;
+      const pivot = new THREE.Group();
+      pivot.position.set(d.hinge[0], d.hinge[1], d.hinge[2]);
+      const geo = new THREE.BoxGeometry(d.width, 2.3, 0.09).translate(d.width / 2, 1.15, 0);
+      this._geometries.push(geo);
+      const leaf = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: d.colour, roughness: 0.7, envMap }));
+      leaf.castShadow = true;
+      pivot.add(leaf);
+      pivot.rotation.y = d.quarter * Math.PI / 2;
+      this.group.add(pivot);
+      view.pivot = pivot; view.leaf = leaf;
+      return view;
+    });
+    this.current = null;
+  }
+
+  _add(data, shadow) {
+    const geo = new THREE.BufferGeometry();
+    const col = new Float32Array(data.c);
+    const c = new THREE.Color();
+    for (let i = 0; i < col.length; i += 3) {
+      c.setRGB(col[i], col[i + 1], col[i + 2], THREE.SRGBColorSpace);
+      col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(data.p), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, this.material);
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    this._geometries.push(geo);
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  groundAt(x, z, feet) { return groundAt(this.world, x, z, feet); }
+  collide(pos, vel) { collide(this.world, pos, vel); }
+  rayDistance(o, dir, max) { return rayDistance(this.world, o.x, o.y, o.z, dir.x, dir.y, dir.z, max); }
+
+  update(dt, player) {
+    // Support world-offset placement cleanly
+    const lx = player.x - this.group.position.x;
+    const ly = player.y - this.group.position.y;
+    const lz = player.z - this.group.position.z;
+    const inside = houseAt(this.world, lx, lz);
+    this.current = inside;
+    for (let i = 0; i < this.houses.length; i++) {
+      const v = this.houses[i], d = v.data.door;
+      const near = Math.hypot(lx - d.centre[0], lz - d.centre[2]) < 2.6 && ly < 2;
+      d.open += ((near ? 1 : 0) - d.open) * (1 - Math.exp(-7 * dt));
+      v.pivot.rotation.y = d.quarter * Math.PI / 2 + d.open * 1.9;
+      const here = inside === v.data;
+      v.roof.visible = !here;
+      if (v.upper) v.upper.visible = !here || ly > 2.2;
+    }
+  }
+
+  dispose() {
+    this._geometries.forEach((g) => g.dispose());
+    this.houses.forEach((h) => h.leaf.material.dispose());
+    this.material.dispose();
+  }
+}

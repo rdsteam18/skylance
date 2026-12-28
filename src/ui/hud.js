@@ -40,6 +40,7 @@ export function layout() {
   <div id="skills">
    ${button('KeyR', 'dodge', 'Dodge', 'R')}${button('KeyQ', 'shield', 'Parry', 'Q')}${button('Attack', 'sword', 'Attack', 'LMB')}
   </div>
+  <div id="weaponBar"></div>
   <button id="kit" data-key="KeyI">${icon('pack')}<span></span><kbd>I</kbd></button>
   <div id="speed" hidden><strong></strong> km/h <b></b></div>
   <div id="mobile">
@@ -311,6 +312,22 @@ export function hud(game, quality, debug) {
     $('prompt').querySelector('b').textContent = game.hint
     $('kit').querySelector('span').textContent = kits[a.kit]
     $('skills').hidden = !!game.ride && !(a.mount === 'horse' && a.kit === 1)
+    const wb = $('weaponBar')
+    if (wb && game.weapons && !wb.dataset.init) {
+      wb.dataset.init = '1'
+      wb.innerHTML = game.weapons.items
+        .map((it, idx) => `<button data-w="${idx}" title="${it.def.name}">${it.def.name.split(' ')[0]}</button>`)
+        .join('')
+      wb.querySelectorAll('button').forEach((btn) => {
+        btn.onclick = () => {
+          game.weapons.equip(+btn.dataset.w)
+          game.sound.play('latch')
+        }
+      })
+    }
+    if (wb && game.weapons) {
+      wb.querySelectorAll('button').forEach((btn, idx) => btn.classList.toggle('active', idx === game.weapons.index))
+    }
     $('speed').hidden = !a.mount
     $('speed').querySelector('strong').textContent = Math.round(Math.abs(a.speed) * 3.6)
     $('speed').querySelector('b').textContent = ['car', 'bike'].includes(a.mount)

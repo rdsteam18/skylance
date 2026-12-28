@@ -408,6 +408,26 @@ kbd {
 #shop button:hover {
   background: rgba(255, 207, 105, 0.28);
 }
+#weaponBar {
+  right: var(--pad);
+  bottom: 120px;
+  display: flex;
+  gap: 4px;
+  pointer-events: auto;
+}
+#weaponBar button {
+  padding: 4px 8px;
+  font: 600 11px Inter, sans-serif;
+  border-radius: 5px;
+  background: rgba(12, 25, 40, 0.8);
+  border: 1px solid rgba(255, 246, 206, 0.28);
+  color: #e6ecf5;
+}
+#weaponBar button.active {
+  border-color: var(--gold);
+  background: rgba(255, 207, 105, 0.24);
+  color: var(--gold);
+}
 #bubble {
   transform: translate(-50%, -100%);
   padding: 5px 10px;

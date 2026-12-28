@@ -29,6 +29,9 @@ import { LootFoodSystem } from './entities/LootFoodSystem.js'
 import { buildRegionalVillages } from './world/VillageArchitect.js'
 import { PassengerTrainSystem } from './entities/PassengerTrainSystem.js'
 import { buildHeroTrees } from './world/TreeGenerator.js'
+import { Village } from './world/Village.js'
+import { WeaponManager } from './entities/WeaponManager.js'
+import { floorAt } from './world/terrain.js'
 import { buildRegionalArenas } from './world/WorldExpansion.js'
 import { DayNightCycle } from './shaders/DayNightCycle.js'
 import { WildlifeSystem } from './entities/WildlifeSystem.js'
@@ -179,6 +182,35 @@ async function main() {
   const missionDirector = (game.missionDirector = new MissionDirector(saved?.mission))
   const polish = (game.polish = new CombatPolish(scene))
   const worldFX = (game.worldFX = buildWorldInteractions(scene))
+  // 180x180m 31-house Village (placed west of rail line, zero overlap) + Your House courtyard dummy
+  const westVillage = (game.westVillage = new Village({ seed: 2026, envMap: scene.environment }))
+  westVillage.group.position.set(-220, floorAt(-220, -30), -30)
+  scene.add(westVillage.group)
+  const dummyGroup = new T.Group()
+  dummyGroup.position.set(-220, floorAt(-220, -86), -86)
+  const dPost = new T.Mesh(new T.CylinderGeometry(0.14, 0.16, 1.9, 8), new T.MeshStandardMaterial({ color: 0x6b4a2f }))
+  dPost.position.y = 0.95
+  const dArm = new T.Mesh(new T.BoxGeometry(1.3, 0.16, 0.16), new T.MeshStandardMaterial({ color: 0x8a6238 }))
+  dArm.position.y = 1.4
+  const dHead = new T.Mesh(new T.SphereGeometry(0.24, 10, 10), new T.MeshStandardMaterial({ color: 0xd9cbb0 }))
+  dHead.position.y = 1.95
+  dummyGroup.add(dPost, dArm, dHead)
+  scene.add(dummyGroup)
+  game.dummyPos = dummyGroup.position
+  // 6-Weapon Manager (Twin sabres, Long sword, Spear, War hammer, Bow, Fists)
+  const weapons = (game.weapons = new WeaponManager(game.hero.hunter, scene, {
+    envMap: scene.environment,
+    getGround: floorAt,
+    onArrowHit: (p) => {
+      if (p.distanceTo(dummyGroup.position) < 1.3) {
+        game.dmgPopup?.(p, String(game.weapons.current.damage), 'crit')
+        game.sound?.play?.('hit')
+        return true
+      }
+      return false
+    },
+  }))
+  if (saved?.weapon) weapons.equip(saved.weapon)
   // Always ensure golden-hour PMREM environment shine is bound on startup
   sky.setEnvironment(true)
   game.hero.setEnvMap?.(scene.environment)
@@ -228,6 +260,9 @@ async function main() {
     game.lycagonActive = lycagon.update(dt, game.time, game)
     missionDirector.update(dt, game)
     worldFX.update(dt, game.time, dn.nightFactor, game.pos)
+    westVillage.update(dt, game.pos)
+    weapons.preUpdate()
+    weapons.update(dt)
     polish.update(dt, camera, game)
     // Ambient day/night soundscape (crickets, distant wolf howl, dawn birds)
     game.ambientTimer -= dt
