@@ -92,6 +92,7 @@ export class GameState {
   }
 
   updateHUD(patch) {
+    if (!patch || typeof patch !== 'object') return false
     const old = this.#current.hud
     if (Object.keys(patch).every(key => Object.is(old[key], patch[key]))) return false
     return this.#commit('hud', { hud: Object.freeze({ ...old, ...patch }) })

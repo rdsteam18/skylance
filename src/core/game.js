@@ -271,6 +271,12 @@ export class Game {
     this.a.souls = s.souls || 0
     this.a.kit = s.kit || 0
     this.hp = clamp(s.hp || 120, 1, this.maxHp)
+    if (s.parts && typeof s.parts === 'object') {
+      this.parts = { ...(this.parts || {}), ...s.parts }
+    }
+    if (s.upgrades && typeof s.upgrades === 'object') {
+      this.upgrades = { ...(this.upgrades || {}), ...s.upgrades }
+    }
     s.rides?.forEach((p, i) => {
       this.rides[i].root.position.fromArray(p)
       this.rides[i].root.rotation.y = p[3]
@@ -525,6 +531,7 @@ export class Game {
     a.emote = ''
     this.sound.play('slash')
     const wDef = this.weapons?.current
+    if (wDef?.id === 'bow') return
     const range = Math.max([3.69, 5.1, 3.19][a.kit], wDef?.reach ? wDef.reach + 1.8 : 0)
     if (this.dummyPos && distance(pos, this.dummyPos) < range + 1.2) {
       const dd = (wDef?.damage || 14) + (this.upgrades?.blade || 0) * 6
@@ -560,7 +567,7 @@ export class Game {
       const hits = this.survival.melee(this.villageWildlife.sim, lp, {
         key: 'atk_' + a.combo,
         k: 0.5,
-        heading: this.yaw + Math.PI,
+        heading: Math.PI - this.yaw,
         weapon: wDef?.id || 'sabres',
         damage: (wDef?.damage || 14) + (this.upgrades?.blade || 0) * 6,
         reach: wDef?.reach || 2.2,
@@ -1048,12 +1055,19 @@ export class Game {
       pos.copy(next)
     }
     const WATER_LEVEL = -1.65
+    const terrainFloor = floorAt(pos.x, pos.z)
     const vFloor = this.westVillage?.groundAt?.(pos.x, pos.z, pos.y) ?? -Infinity
     const cFloor = this.castle?.groundAt?.(pos.x, pos.z, pos.y) ?? -Infinity
-    const groundY = this.aboard ? 4.278 : max(floorAt(pos.x, pos.z) + 0.065, vFloor, cFloor)
-    const waterDepth = this.aboard ? 0 : WATER_LEVEL - groundY
-    a.wading = !this.aboard && waterDepth > 0.1 && waterDepth < 0.45
-    a.swimming = !this.aboard && !ride && waterDepth >= 0.45
+    const inCastleDungeon =
+      cFloor !== -Infinity && cFloor < terrainFloor && this.castle && pos.y < this.castle.baseY + 0.8
+    const groundY = this.aboard
+      ? 4.278
+      : inCastleDungeon
+        ? cFloor
+        : max(terrainFloor + 0.065, vFloor, cFloor)
+    const waterDepth = this.aboard || inCastleDungeon ? 0 : WATER_LEVEL - groundY
+    a.wading = !this.aboard && !inCastleDungeon && waterDepth > 0.1 && waterDepth < 0.45
+    a.swimming = !this.aboard && !inCastleDungeon && !ride && waterDepth >= 0.45
     // Slow movement in shallows & stall cars/bikes in deep water
     if (a.wading && !ride && mag > 0.1) {
       a.speed *= 0.96
@@ -1067,13 +1081,18 @@ export class Game {
         this.say('Engine flooded! Press [F] to exit and swim.', 3)
       }
     }
+    const waveAtPlayer =
+      a.swimming || (ride && ride.id === 'horse' && waterDepth > 0.65)
+        ? 0.22 * sin(0.32 * (pos.x * 0.84 + pos.z * 0.54) + this.time * 1.35) +
+          0.12 * sin(0.68 * (-pos.x * 0.42 + pos.z * 0.91) + this.time * 1.85)
+        : 0
     const y0 = a.swimming
-      ? WATER_LEVEL - 0.58 + sin(this.time * 2.5) * 0.08
+      ? WATER_LEVEL - 0.52 + waveAtPlayer
       : ride && ride.id === 'horse' && waterDepth > 0.65
-        ? WATER_LEVEL - 0.38 + sin(this.time * 2.2) * 0.06
+        ? WATER_LEVEL - 0.34 + waveAtPlayer * 0.75
         : groundY
-    if (a.swimming && Math.abs(a.speed) > 0.5 && Math.random() < 0.38) {
-      this.vfx?.emitSplash?.(V(pos.x, WATER_LEVEL, pos.z), 2)
+    if (a.swimming && Math.abs(a.speed) > 0.35 && Math.random() < 0.45) {
+      this.vfx?.emitSplash?.(V(pos.x, WATER_LEVEL + waveAtPlayer, pos.z), 2)
     }
     // Coyote time (0.1s) + Jump buffer (0.12s) + crisp asymmetric gravity (16 rising / 22 falling)
     this.coyote = !a.air ? 0.1 : max(0, this.coyote - dt)
@@ -1108,7 +1127,7 @@ export class Game {
     if (ride) ride.root.position.copy(pos)
     for (let o of this.rides)
       if (o === ride || distance(o.root.position, pos) < 60)
-        o.update(dt, o === ride ? a.speed : 0, this.steer, i.held('Space'), this.bridges.physics)
+        o.update(dt, o === ride ? a.speed : 0, o === ride ? this.steer : 0, o === ride && i.held('Space'), this.bridges.physics)
     const root = this.hero.root
     root.position.copy(pos)
     root.rotation.set(0, -this.yaw, 0)

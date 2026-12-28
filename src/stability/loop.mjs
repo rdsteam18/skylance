@@ -15,14 +15,17 @@ export function createFixedLoop({ step, render }) {
 
   function frame(now) {
     if (!Number.isFinite(now)) return
+    const wasRunning = running
     const delta = last === null ? 0 : Math.min(Math.max((now - last) / 1000, 0), MAX_DELTA)
     last = now
     remainder += delta
     while (remainder + 1e-12 >= STEP) {
       remainder = Math.max(0, remainder - STEP)
       step(STEP)
+      if (wasRunning && !running) return
     }
-    render(remainder / STEP, delta, now)
+    const alpha = Math.min(1, Math.max(0, remainder / STEP))
+    render(alpha, delta, now)
   }
 
   function tick(now) {
@@ -40,15 +43,16 @@ export function createFixedLoop({ step, render }) {
     if (running) return
     reset()
     running = true
-    document.addEventListener('visibilitychange', reset)
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', reset)
     frameId = requestAnimationFrame(tick)
   }
 
   function stop() {
     if (running) {
       running = false
-      cancelAnimationFrame(frameId)
-      document.removeEventListener('visibilitychange', reset)
+      if (frameId !== null) cancelAnimationFrame(frameId)
+      frameId = null
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', reset)
     }
     reset()
   }

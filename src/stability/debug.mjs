@@ -37,7 +37,7 @@ export function createCollisionOverlay(scene, getColliders) {
 
   function sync() {
     if (!enabled) return
-    const active = new Set(getColliders())
+    const active = new Set(getColliders?.() || [])
     for (const [source, mesh] of meshes) {
       if (!active.has(source)) {
         mesh.removeFromParent()
@@ -45,6 +45,10 @@ export function createCollisionOverlay(scene, getColliders) {
       }
     }
     for (const source of active) {
+      if (!source) continue
+      if (source.isBox3 && source.isEmpty?.()) continue
+      if (source.isSphere && (!Number.isFinite(source.radius) || source.radius <= 0)) continue
+      if (!source.isBox3 && !source.isSphere && !source.matrixWorld) continue
       const geometry = source.isBox3 ? cube : source.isSphere ? ball : source.geometry
       if (!geometry) continue
       let overlay = meshes.get(source)
@@ -68,7 +72,7 @@ export function createCollisionOverlay(scene, getColliders) {
         }
         overlay.matrix.makeScale(size.x, size.y, size.z).setPosition(center)
       } else {
-        source.updateWorldMatrix(true, false)
+        if (typeof source.updateWorldMatrix === 'function') source.updateWorldMatrix(true, false)
         overlay.matrix.copy(source.matrixWorld)
       }
       overlay.matrixWorldNeedsUpdate = true
@@ -76,7 +80,7 @@ export function createCollisionOverlay(scene, getColliders) {
   }
   return {
     sync,
-    setEnabled(value) { enabled = value; if (!value) clear() },
+    setEnabled(value) { enabled = !!value; if (!enabled) clear() },
     dispose() {
       enabled = false
       clear()
@@ -165,15 +169,15 @@ export function createDebugDrawer({ teleport, setWireframes, setQuality, setPBRM
     }
     root.querySelector('nav').append(button)
   }
-  toggle.onchange = () => setWireframes(toggle.checked)
+  toggle.onchange = () => setWireframes?.(toggle.checked)
   root.querySelector('header button').onclick = () => { host.hidden = true }
   for (const type of ['pointerdown', 'mousedown', 'click', 'wheel', 'touchstart', 'touchmove']) {
     host.addEventListener(type, event => event.stopPropagation())
   }
   function keydown(event) {
-    const target = event.composedPath()[0]
+    const target = event.composedPath?.()[0] ?? event.target
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
-        target.isContentEditable || target.matches?.('textarea, select, input:not([type=checkbox])')) return
+        target?.isContentEditable || target?.matches?.('textarea, select, input:not([type=checkbox])')) return
     if (['Backquote', 'BracketLeft'].includes(event.code) || ['~', '`', '['].includes(event.key)) {
       host.hidden = !host.hidden
       if (!host.hidden) { try { document.exitPointerLock?.() } catch {} }
@@ -190,6 +194,7 @@ export function createDebugDrawer({ teleport, setWireframes, setQuality, setPBRM
   return {
     show(open = true) { host.hidden = !open },
     sample(now, calls, extra = '') {
+      if (!Number.isFinite(now)) return
       if (last === null || now - last > 1500) {
         last = now
         frames = 0
@@ -204,7 +209,7 @@ export function createDebugDrawer({ teleport, setWireframes, setQuality, setPBRM
     },
     dispose() {
       window.removeEventListener('keydown', keydown, true)
-      if (toggle.checked) setWireframes(false)
+      if (toggle.checked) setWireframes?.(false)
       host.remove()
     },
   }

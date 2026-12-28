@@ -61,7 +61,7 @@ export class InventoryUI {
     TABS.forEach(([id, name]) => head.append(button(name, () => { this.tab = id; this.render(); }, this.tab === id ? 'sel' : '')));
     head.append(button('Close', () => this.toggle(false), 'x'));
     const grid = make('div', 'grid');
-    const shown = inv.slots.filter((s) => s && (this.tab === 'all' || ITEMS[s.id].type === this.tab));
+    const shown = inv.slots.filter((s) => s && ITEMS[s.id] && (this.tab === 'all' || ITEMS[s.id].type === this.tab));
     shown.forEach((s) => grid.append(this._cell(s.id, s.n, `cell${this.selected === s.id ? ' sel' : ''}`, () => { this.selected = s.id; this.render(); })));
     const side = make('div', 'side');
     const id = this.selected && inv.has(this.selected) ? this.selected : null;

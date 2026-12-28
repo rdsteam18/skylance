@@ -68,8 +68,12 @@ function fail(error) {
   btn.onclick = () => location.reload()
   loading.append(btn)
 }
-window.addEventListener('error', (e) => fail(e.error))
-window.addEventListener('unhandledrejection', (e) => fail(e.reason))
+window.addEventListener('error', (e) => {
+  if (e.error) fail(e.error)
+})
+window.addEventListener('unhandledrejection', (e) => {
+  console.warn('Unhandled rejection:', e.reason)
+})
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault()
   fail(new Error('Graphics context lost. Reload to resume your checkpoint.'))
@@ -178,6 +182,7 @@ async function main() {
   // Second scheduled Passenger Express Train ("The Frontier Line") + multi-species alpha-cutout trees
   const express = (game.express = new PassengerTrainSystem(scene))
   game.spatialPlanner = new WorldSpatialPlanner()
+  game.spatialPlanner.addRailCurve?.(express.curve, 180)
   buildRailwayNetwork(scene, express.curve)
   buildHeroTrees(scene)
   const arenas = buildRegionalArenas(scene)
@@ -193,7 +198,8 @@ async function main() {
   const worldFX = (game.worldFX = buildWorldInteractions(scene))
   // 180x180m 31-house Village (placed west of rail line, zero overlap) + Your House courtyard dummy
   const westVillage = (game.westVillage = new Village({ seed: 2026, envMap: scene.environment }))
-  westVillage.group.position.set(-220, floorAt(-220, -30) + 0.04, -30)
+  const westVillageBaseY = floorAt(-220, -30) + 0.04
+  westVillage.group.position.set(-220, westVillageBaseY, -30)
   scene.add(westVillage.group)
   // Stage 1 Castle (north of the 31-house Village, clear of the Iron Rail line)
   game.castle = new CastleBuilder(scene)
@@ -202,9 +208,9 @@ async function main() {
   survival.load(localStorage)
   const villageWildlife = (game.villageWildlife = new VillageWildlife(scene, {
     envMap: scene.environment,
-    ground: (lx, lz) => 0,
+    ground: (lx, lz) => floorAt(-220 + lx, -30 + lz) - westVillageBaseY,
   }))
-  villageWildlife.group.position.set(-220, floorAt(-220, -30) + 0.04, -30)
+  villageWildlife.group.position.set(-220, westVillageBaseY, -30)
   const bagUI = (game.bagUI = new InventoryUI(survival, {
     getPosition: () => ({
       x: game.pos.x - villageWildlife.group.position.x,
@@ -212,9 +218,10 @@ async function main() {
       z: game.pos.z - villageWildlife.group.position.z,
     }),
     onEquip: (id) => {
-      game.weapons?.equip?.(id)
-      bagUI.setEquipped(id)
-      sound.play('latch')
+      if (game.weapons?.equip?.(id)) {
+        bagUI.setEquipped(id)
+        sound.play('latch')
+      }
     },
   }))
   const dummyGroup = new T.Group()
@@ -233,11 +240,16 @@ async function main() {
     envMap: scene.environment,
     getGround: floorAt,
     onArrowHit: (p) => {
+      const dmg = (game.weapons.current.damage || 16) + (game.upgrades?.blade || 0) * 6
       if (p.distanceTo(dummyGroup.position) < 1.3) {
-        game.dmgPopup?.(p, String(game.weapons.current.damage), 'crit')
+        game.dmgPopup?.(p, String(dmg), 'crit')
         game.sound?.play?.('hit')
         return true
       }
+      if (game.nightMonsters?.damageNearby?.(p, 1.6, dmg, 6, game) > 0) return true
+      if (game.regionalBosses?.damageNearby?.(p, 2.2, dmg, 10, game) > 0) return true
+      if (game.abyssalBoss?.damageNearby?.(p, 2.4, dmg, 12, game) > 0) return true
+      if (game.lycagon?.damageNearby?.(p, 2.4, dmg, 12, game) > 0) return true
       return false
     },
   }))
@@ -256,7 +268,7 @@ async function main() {
     document.body.classList.add('mobile-hud')
     mobileHud = game.mobileHud = new MobileHUD({
       on: {
-        attack: () => game.attack(),
+        attack: () => game.action('Attack', true),
         jump: () => game.action('Space', true),
         dodge: () => game.action('KeyR', true),
         parry: (down) => {
@@ -328,37 +340,39 @@ async function main() {
     pose()
     wire.sync()
     vfx.update(dt, weather.wind * 0.4, weather.wind * 0.12)
-    villages.update(dt, game.pos); frontier.update()
-    express.update(dt, sound)
-    const dn = dayNight.update(dt, camera.position, settings, game)
-    wildlife.update(dt, game.time, game.pos)
-    nightMonsters.update(dt, dn.isNight || missionDirector.eclipseActive, game)
-    regionalBosses.update(dt, game.time, game)
-    game.abyssalActive = abyssalBoss.update(dt, game.time, game)
-    game.lycagonActive = lycagon.update(dt, game.time, game)
-    missionDirector.update(dt, game)
-    worldFX.update(dt, game.time, dn.nightFactor, game.pos)
-    westVillage.update(dt, game.pos)
-    villageWildlife.update(dt, game.pos, game.time, (id, n) => {
-      const left = survival.pickup(id, n)
-      survival.save(localStorage)
-      return left
-    })
-    survival.handle(
-      villageWildlife.sim,
-      {
-        guarding: game.a.guard > 0,
-        rolling: game.a.dodge > 0,
-        facing: () => true,
-      },
-      (id, n, p) => villageWildlife.drop(id, n, p.x, p.y, p.z),
-    )
-    if (survival.update(dt)) {
-      game.teleport('Your House (Village)')
-      survival.save(localStorage)
+    if (!game.paused) {
+      villages.update(dt, game.pos); frontier.update()
+      express.update(dt, sound)
+      const dn = dayNight.update(dt, camera.position, settings, game)
+      wildlife.update(dt, game.time, game.pos, game)
+      nightMonsters.update(dt, dn.isNight || missionDirector.eclipseActive, game)
+      regionalBosses.update(dt, game.time, game)
+      game.abyssalActive = abyssalBoss.update(dt, game.time, game)
+      game.lycagonActive = lycagon.update(dt, game.time, game)
+      missionDirector.update(dt, game)
+      worldFX.update(dt, game.time, dn.nightFactor, game.pos)
+      westVillage.update(dt, game.pos)
+      villageWildlife.update(dt, game.pos, game.time, (id, n) => {
+        const left = survival.pickup(id, n)
+        survival.save(localStorage)
+        return left
+      })
+      survival.handle(
+        villageWildlife.sim,
+        {
+          guarding: game.a.guard > 0,
+          rolling: game.a.dodge > 0,
+          facing: () => true,
+        },
+        (id, n, p) => villageWildlife.drop(id, n, p.x, p.y, p.z),
+      )
+      if (survival.update(dt)) {
+        game.teleport('Your House (Village)')
+        survival.save(localStorage)
+      }
+      weapons.preUpdate()
+      weapons.update(dt)
     }
-    weapons.preUpdate()
-    weapons.update(dt)
     if (mobileHud) {
       mobileHud.takeLook(lookBuf)
       if (lookBuf.x || lookBuf.y) {

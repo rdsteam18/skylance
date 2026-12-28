@@ -279,7 +279,7 @@ export function hud(game, quality, debug) {
     compass()
     map.paint()
     $('hptext').textContent = game.hp + ' / ' + game.maxHp
-    $('level').textContent = 'LV. 0' + (1 + a.souls)
+    $('level').textContent = 'LV. ' + String(1 + a.souls).padStart(2, '0')
     $('hp').style.width = (game.hp / game.maxHp) * 100 + '%'
     $('energy').style.width = game.stamina + '%'
     $('region').textContent = game.region

@@ -175,7 +175,7 @@ export class MobileHUD {
     this.$('.quest').addEventListener('click', () => this.$('.quest').classList.toggle('min'));
     this.$('.menu').addEventListener('click', () => { this.releaseAll(); this.$('.main').hidden = false; });
     this.$('.map').addEventListener('click', () => on.tool?.('Map'));
-    this.$('.photoexit').addEventListener('click', () => { this.el.classList.remove('photo'); this.$('.photoexit').hidden = true; });
+    this.$('.photoexit').addEventListener('click', () => { this.el.classList.remove('photo'); this.$('.photoexit').hidden = true; on.tool?.('Photo'); });
     this.el.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => {
       const name = b.dataset.t;
       this.$('.main').hidden = true; this.$('.settings').hidden = true;

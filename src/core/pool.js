@@ -25,7 +25,7 @@ export class ParticlePool {
   }
 
   spawn(x, y, z, col, w, vx, vy, vz, life) {
-    if (this.activeCount >= this.capacity) return -1
+    if (this.activeCount >= this.capacity || !Number.isFinite(life) || life <= 0) return -1
     const i = this.activeCount++
     this._tmpColor.set(col)
     this.px[i] = x
@@ -44,6 +44,7 @@ export class ParticlePool {
   }
 
   swapRemove(i) {
+    if (i < 0 || i >= this.activeCount) return
     const last = --this.activeCount
     if (i === last) return
     this.px[i] = this.px[last]
@@ -61,6 +62,7 @@ export class ParticlePool {
   }
 
   step(dt, posArr, colArr, sizeArr) {
+    if (!Number.isFinite(dt) || dt < 0) dt = 0
     for (let i = this.activeCount - 1; i >= 0; i--) {
       const rem = this.life[i] - dt
       if (rem <= 0) {
@@ -81,7 +83,8 @@ export class ParticlePool {
       colArr[j] = this.cr[i]
       colArr[j + 1] = this.cg[i]
       colArr[j + 2] = this.cb[i]
-      sizeArr[i] = this.size[i] * (this.life[i] / this.total[i])
+      const tot = this.total[i]
+      sizeArr[i] = tot > 0 ? this.size[i] * (this.life[i] / tot) : 0
     }
     return n
   }
@@ -100,6 +103,13 @@ export class PingPongRippleBuffer {
     this.readIndex = 0
     this.writeIndex = 1
     this.texData = new Uint8Array(len * 4)
+    for (let i = 0; i < len; i++) {
+      const p = i * 4
+      this.texData[p] = 128
+      this.texData[p + 1] = 128
+      this.texData[p + 2] = 255
+      this.texData[p + 3] = 255
+    }
     this.texture = new T.DataTexture(this.texData, size, size, T.RGBAFormat, T.UnsignedByteType)
     this.texture.minFilter = T.LinearFilter
     this.texture.magFilter = T.LinearFilter
@@ -109,19 +119,23 @@ export class PingPongRippleBuffer {
   }
 
   disturb(u, v, radius = 2, strength = 0.85) {
+    if (!Number.isFinite(u) || !Number.isFinite(v) || !Number.isFinite(strength)) return
     const N = this.size
     const cx = Math.floor(u * N)
     const cy = Math.floor(v * N)
+    const r = Math.max(0, Math.floor(radius))
     const buf = this.buffers[this.readIndex]
-    for (let dy = -radius; dy <= radius; dy++) {
+    for (let dy = -r; dy <= r; dy++) {
       const y = cy + dy
       if (y <= 0 || y >= N - 1) continue
-      for (let dx = -radius; dx <= radius; dx++) {
+      for (let dx = -r; dx <= r; dx++) {
         const x = cx + dx
         if (x <= 0 || x >= N - 1) continue
         const dist = Math.hypot(dx, dy)
-        if (dist <= radius) {
-          buf[y * N + x] += strength * (1 - dist / (radius + 0.5))
+        if (dist <= r) {
+          const idx = y * N + x
+          const next = buf[idx] + strength * (1 - dist / (r + 0.5))
+          buf[idx] = Math.max(-2, Math.min(2, next))
         }
       }
     }
@@ -140,7 +154,7 @@ export class PingPongRippleBuffer {
         const i = row + x
         let val =
           (prev[i - 1] + prev[i + 1] + prev[i - N] + prev[i + N]) * 0.5 - curr[i]
-        val *= damp
+        val = Math.max(-2, Math.min(2, val * damp))
         curr[i] = val
         const byte = Math.max(0, Math.min(255, Math.floor((val * 0.5 + 0.5) * 255)))
         const p = i * 4
@@ -159,6 +173,6 @@ export class PingPongRippleBuffer {
   }
 
   dispose() {
-    this.texture.dispose()
+    this.texture?.dispose()
   }
 }

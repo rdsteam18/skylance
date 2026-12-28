@@ -26,8 +26,8 @@ export class MissionDirector {
   constructor(saved = null) {
     if (saved?.act === 2 || saved?.act === 3) {
       this.act = saved.act
-      this.act2Step = saved.act2Step || 5
-      this.act3Step = saved.act3Step || 1
+      this.act2Step = saved.act2Step ?? 5
+      this.act3Step = saved.act3Step ?? 1
       this.hasTideKey = !!saved.hasTideKey
       this.hasCrown = !!saved.hasCrown
       this.hasEclipseAura = !!saved.hasEclipseAura

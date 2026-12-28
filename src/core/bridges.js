@@ -1,11 +1,22 @@
 import { V } from './kit.js'
 import { floorAt } from '../world/terrain.js'
 export async function optional(load) {
+  let timer
+  const task = Promise.resolve()
+    .then(load)
+    .catch((error) => {
+      console.info('Using procedural fallback', error?.message ?? error)
+      return null
+    })
   try {
-    return await Promise.race([load(), new Promise((resolve) => setTimeout(() => resolve(null), 9000))])
-  } catch (error) {
-    console.info('Using procedural fallback', error.message)
-    return null
+    return await Promise.race([
+      task,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), 9000)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
   }
 }
 export async function meshopt() {
@@ -61,7 +72,11 @@ export async function physics() {
   for (let j = 0; j < res; j++)
     for (let i = 0; i < res; i++) samples.push_back(floorAt(i * 3 - 384, j * 3 - 510))
   let result = hf.Create()
-  if (!result.IsValid()) throw new Error('Terrain shape unavailable')
+  if (!result.IsValid()) {
+    J.destroy(result)
+    J.destroy(hf)
+    throw new Error('Terrain shape unavailable')
+  }
   add(result.Get(), -384, 0, -510, false)
   result.Clear()
   J.destroy(result)
@@ -78,13 +93,14 @@ export async function physics() {
   ]
   return {
     cast(x, y, z) {
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return floorAt(x || 0, z || 0)
       ray.mOrigin.Set(x, y + 8, z)
       hit.Reset()
       query.CastRay(ray, opts, hit, ...filters)
       return hit.HadHit() ? y + 8 - hit.mHit.mFraction * 20 : floorAt(x, z)
     },
     spawn(o, v) {
-      const size = new J.Vec3(...o.scale.toArray().map((v) => v * 0.46))
+      const size = new J.Vec3(...o.scale.toArray().map((s) => Math.max(0.02, Math.abs(s) * 0.46)))
       const b = add(new J.BoxShape(size, 0.008), ...o.position.toArray(), true)
       J.destroy(size)
       const lin = new J.Vec3(...v.toArray()),
@@ -96,15 +112,18 @@ export async function physics() {
       return b
     },
     step(dt) {
+      if (!Number.isFinite(dt) || dt <= 0) return
       world.Step(dt, 1)
     },
     read(o, b) {
+      if (!o || !b) return
       const p = b.GetPosition(),
         q = b.GetRotation()
       o.position.set(p.GetX(), p.GetY(), p.GetZ())
       o.quaternion.set(q.GetX(), q.GetY(), q.GetZ(), q.GetW())
     },
     release(b) {
+      if (!b) return
       const id = b.GetID()
       bodies.RemoveBody(id)
       bodies.DestroyBody(id)
@@ -129,7 +148,7 @@ export async function navigation(blocks) {
       if (
         i &&
         j &&
-        !blocks.some((b) => x > b.min.x && x - 1 < b.max.x && z > b.min.z && z - 1 < b.max.z)
+        !(blocks || []).some((b) => x > b.min.x && x - 1 < b.max.x && z > b.min.z && z - 1 < b.max.z)
       )
         tri.push(n - stride - 1, n - 1, n, n - stride - 1, n, n - stride)
     }
@@ -143,8 +162,8 @@ export async function navigation(blocks) {
   if (!result.success) throw new Error('Navigation unavailable')
   const query = new NavMeshQuery(result.navMesh)
   return (start, end) => {
-    if (Math.abs(start.x) > 41 || start.z < 5 || start.z > 133) return end
+    if (!start || !end || Math.abs(start.x) > 41 || start.z < 5 || start.z > 133) return end
     const p = query.computePath(start, end, { halfExtents: V(3, 4, 3) })
-    return p.success && p.path.length > 1 ? V().copy(p.path[1]) : end
+    return p?.success && p.path?.length > 1 ? V().copy(p.path[1]) : end
   }
 }
