@@ -63,6 +63,7 @@ import { PrisonSystem } from './world/PrisonSystem.js'
 import { EconomySystem } from './story/EconomySystem.js'
 import { ShopModal } from './ui/ShopModal.js'
 import { CombatPolish } from './entities/CombatPolish.js'
+import { CombatTargetRegistry, registerWorldActors } from './core/CombatTargetRegistry.js'
 import { buildWorldInteractions } from './world/WorldInteractions.js'
 import { ocean } from './shaders/water.js'
 import { post } from './shaders/post.js'
@@ -234,6 +235,8 @@ async function main() {
   const armyPatrol = (game.armyPatrol = new ArmyPatrolSystem(scene, { envMap: scene.environment }))
   const prisonSystem = (game.prisonSystem = new PrisonSystem(scene, { origin: { x: -220, z: -220 } }))
   const shopModal = (game.shopModal = new ShopModal(economy, game))
+  const combatRegistry = (game.combatRegistry = new CombatTargetRegistry())
+  registerWorldActors(combatRegistry, game)
   const polish = (game.polish = new CombatPolish(scene))
   const worldFX = (game.worldFX = buildWorldInteractions(scene))
   // 180x180m 31-house Village (placed west of rail line, zero overlap) + Your House courtyard dummy

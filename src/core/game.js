@@ -594,6 +594,15 @@ export class Game {
     this.lawSystem?.damageOfficers?.(pos, range, hitDmg, this)
     this.armyPatrol?.damageNearby?.(pos, range, hitDmg, this)
     this.crimeSystem?.damageOfficers?.(pos, range, hitDmg, this)
+    this.combatRegistry?.sweepMelee?.({
+      origin: pos,
+      yaw: this.yaw,
+      range: range + 0.6,
+      damage: hitDmg,
+      knockback: wImpact.kb,
+      attackerType: 'player',
+      game: this,
+    })
     // Attack any Castle Guard ("sipahi") & trigger Iron Law Wanted Manhunt!
     for (const g of this.castleCrown?.guards || []) {
       if (g.dead || !g.mesh?.visible) continue
@@ -1419,6 +1428,9 @@ export class Game {
       }
       const dPlayer = distance(p, pos)
       // High-speed vehicle / horse trampling knockback on NPCs
+      if (this.ride && abs(this.a.speed) > 9) {
+        this.combatRegistry?.sweepCharge?.({ origin: pos, speed: this.a.speed, radius: 2.2, game: this })
+      }
       if (this.ride && abs(this.a.speed) > 9 && dPlayer < 2.2 && c.hitTimer <= 0) {
         const push = p.clone().sub(pos).setY(0).normalize()
         c.knock.addScaledVector(push, abs(this.a.speed) * 0.7)
