@@ -57,6 +57,9 @@ import { RegionalBossSystem } from './entities/RegionalBossSystem.js'
 import { BossSystem, LycagonBoss } from './entities/BossSystem.js'
 import { MissionDirector } from './story/MissionDirector.js'
 import { LawAndJailSystem } from './story/LawAndJailSystem.js'
+import { CrimeAndArrestSystem } from './story/CrimeAndArrestSystem.js'
+import { ArmyPatrolSystem } from './entities/ArmyPatrolSystem.js'
+import { PrisonSystem } from './world/PrisonSystem.js'
 import { EconomySystem } from './story/EconomySystem.js'
 import { ShopModal } from './ui/ShopModal.js'
 import { CombatPolish } from './entities/CombatPolish.js'
@@ -227,6 +230,9 @@ async function main() {
   const missionDirector = (game.missionDirector = new MissionDirector(saved?.mission))
   const economy = (game.economy = new EconomySystem())
   const lawSystem = (game.lawSystem = new LawAndJailSystem(scene, { castleOrigin: { x: -220, z: -220 } }))
+  const crimeSystem = (game.crimeSystem = new CrimeAndArrestSystem(scene))
+  const armyPatrol = (game.armyPatrol = new ArmyPatrolSystem(scene, { envMap: scene.environment }))
+  const prisonSystem = (game.prisonSystem = new PrisonSystem(scene, { origin: { x: -220, z: -220 } }))
   const shopModal = (game.shopModal = new ShopModal(economy, game))
   const polish = (game.polish = new CombatPolish(scene))
   const worldFX = (game.worldFX = buildWorldInteractions(scene))
@@ -389,7 +395,18 @@ async function main() {
       game.lycagonActive = lycagon.update(dt, game.time, game)
       missionDirector.update(dt, game)
       lawSystem.update(dt, game.time, game)
+      crimeSystem.update(dt, game.time, game)
+      armyPatrol.update(dt, game.time, game)
+      prisonSystem.update(dt, game.time, game)
       skillsSystem.update(dt)
+      // Area-based visibility culling (Castle vs Open World -> huge FPS boost!)
+      const distCastle = Math.hypot(game.pos.x - -220, game.pos.z - -220)
+      const inCastleArea = distCastle < 84
+      if (vehicleFleet?.root) vehicleFleet.root.visible = !inCastleArea
+      if (mountsShowroom?.root) mountsShowroom.root.visible = !inCastleArea
+      if (scenicStrip?.root) scenicStrip.root.visible = !inCastleArea
+      if (roadPolish?.root) roadPolish.root.visible = !inCastleArea
+      if (prisonSystem?.root) prisonSystem.root.visible = distCastle < 110 || game.lawSystem?.state === 'JAILED'
       westVillage.update(dt, game.pos)
       // Staggered ambient/scenery updates (even/odd frames -> eliminates main-thread stutter spikes!)
       if (frameCount % 2 === 0) {

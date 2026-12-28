@@ -592,6 +592,8 @@ export class Game {
     this.lycagon?.damageNearby?.(pos, range, hitDmg, 24, this)
     this.damageMonoliths?.(pos, range, hitDmg)
     this.lawSystem?.damageOfficers?.(pos, range, hitDmg, this)
+    this.armyPatrol?.damageNearby?.(pos, range, hitDmg, this)
+    this.crimeSystem?.damageOfficers?.(pos, range, hitDmg, this)
     // Attack any Castle Guard ("sipahi") & trigger Iron Law Wanted Manhunt!
     for (const g of this.castleCrown?.guards || []) {
       if (g.dead || !g.mesh?.visible) continue
@@ -1117,11 +1119,14 @@ export class Game {
     const cFloor = this.castle?.groundAt?.(pos.x, pos.z, pos.y) ?? -Infinity
     const inCastleDungeon =
       cFloor !== -Infinity && cFloor < terrainFloor && this.castle && pos.y < this.castle.baseY + 0.8
+    // Fix Rabituza Sky Citadel raised summit arena platform clipping!
+    const citDist = Math.hypot(pos.x - -18, pos.z - -295)
+    const citFloor = citDist < 22.8 ? floorAt(-18, -295) + 1.08 : -Infinity
     const groundY = this.aboard
       ? 4.278
       : inCastleDungeon
         ? cFloor
-        : max(terrainFloor + 0.065, vFloor, cFloor)
+        : max(terrainFloor + 0.065, vFloor, cFloor, citFloor)
     const waterDepth = this.aboard || inCastleDungeon ? 0 : WATER_LEVEL - groundY
     a.wading = !this.aboard && !inCastleDungeon && waterDepth > 0.1 && waterDepth < 0.45
     a.swimming = !this.aboard && !inCastleDungeon && !ride && waterDepth >= 0.45
@@ -1151,11 +1156,16 @@ export class Game {
     if (a.swimming && Math.abs(a.speed) > 0.35 && Math.random() < 0.45) {
       this.vfx?.emitSplash?.(V(pos.x, WATER_LEVEL + waveAtPlayer, pos.z), 2)
     }
+    // Hold Space = continuous jump (on foot OR horseback!)
+    const jumpHeld = this.input?.held?.('Space')
+    if (jumpHeld && !a.air && (!this.ride || this.ride.id === 'horse')) {
+      this.jumpBuffer = 0.12
+    }
     // Coyote time (0.1s) + Jump buffer (0.12s) + crisp asymmetric gravity (16 rising / 22 falling)
     this.coyote = !a.air ? 0.1 : max(0, this.coyote - dt)
     this.jumpBuffer = max(0, this.jumpBuffer - dt)
-    if (this.jumpBuffer > 0 && this.coyote > 0 && !this.ride) {
-      this.vy = 6.2
+    if (this.jumpBuffer > 0 && this.coyote > 0 && (!this.ride || this.ride.id === 'horse')) {
+      this.vy = this.ride?.id === 'horse' ? 7.4 : 6.2
       a.air = true
       this.coyote = 0
       this.jumpBuffer = 0
