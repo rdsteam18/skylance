@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, cpSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
@@ -179,5 +179,9 @@ mkdirSync(resolve(root, 'dist'), { recursive: true })
 writeFileSync(resolve(root, 'dist', 'index.html'), html, 'utf8')
 for (const asset of ['manifest.webmanifest', 'sw.js', 'icon.svg']) {
   writeFileSync(resolve(root, 'dist', asset), readFileSync(resolve(root, asset)))
+}
+const modelsDir = resolve(root, 'models')
+if (existsSync(modelsDir)) {
+  cpSync(modelsDir, resolve(root, 'dist', 'models'), { recursive: true })
 }
 console.log(`Built single deploy-ready ${outPath} & dist/index.html + PWA assets (${(Buffer.byteLength(html, 'utf8') / 1024 / 1024).toFixed(2)} MB)`)

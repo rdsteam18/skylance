@@ -43,6 +43,7 @@ import { road as roadX } from './world/layout.js'
 import { WorldSpatialPlanner } from './world/WorldSpatialPlanner.js'
 import { buildRailwayNetwork } from './world/RailwayBuilder.js'
 import { Village } from './world/Village.js'
+import { loadWheelerHouse } from './world/WheelerHouseLoader.js'
 import { CastleBuilder } from './world/castle/CastleBuilder.js'
 import { Wildlife as VillageWildlife } from './creatures/Wildlife.js'
 import { Survival } from './game/Survival.js'
@@ -248,6 +249,7 @@ async function main() {
   const westVillageBaseY = floorAt(-220, -30) + 0.04
   westVillage.group.position.set(-220, westVillageBaseY, -30)
   scene.add(westVillage.group)
+  loadWheelerHouse(scene, westVillage, game)
   // Stage 1 Castle (north of the 31-house Village, clear of the Iron Rail line)
   game.castle = new CastleBuilder(scene)
   // Full 10-species Wildlife + Survival + 24-slot InventoryUI (anchored cleanly to Village origin)
