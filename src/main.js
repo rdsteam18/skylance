@@ -32,6 +32,9 @@ import { PassengerTrainSystem } from './entities/PassengerTrainSystem.js'
 import { buildHeroTrees } from './world/TreeGenerator.js'
 import { Village } from './world/Village.js'
 import { CastleBuilder } from './world/castle/CastleBuilder.js'
+import { Wildlife as VillageWildlife } from './creatures/Wildlife.js'
+import { Survival } from './game/Survival.js'
+import { InventoryUI } from './ui/InventoryUI.js'
 import { WeaponManager } from './entities/WeaponManager.js'
 import { floorAt } from './world/terrain.js'
 import { buildRegionalArenas } from './world/WorldExpansion.js'
@@ -190,6 +193,26 @@ async function main() {
   scene.add(westVillage.group)
   // Stage 1 Castle (north of the 31-house Village, clear of the Iron Rail line)
   game.castle = new CastleBuilder(scene)
+  // Full 10-species Wildlife + Survival + 24-slot InventoryUI (anchored cleanly to Village origin)
+  const survival = (game.survival = new Survival())
+  survival.load(localStorage)
+  const villageWildlife = (game.villageWildlife = new VillageWildlife(scene, {
+    envMap: scene.environment,
+    ground: (lx, lz) => 0,
+  }))
+  villageWildlife.group.position.set(-220, floorAt(-220, -30), -30)
+  const bagUI = (game.bagUI = new InventoryUI(survival, {
+    getPosition: () => ({
+      x: game.pos.x - villageWildlife.group.position.x,
+      y: game.pos.y - villageWildlife.group.position.y,
+      z: game.pos.z - villageWildlife.group.position.z,
+    }),
+    onEquip: (id) => {
+      game.weapons?.equip?.(id)
+      bagUI.setEquipped(id)
+      sound.play('latch')
+    },
+  }))
   const dummyGroup = new T.Group()
   dummyGroup.position.set(-220, floorAt(-220, -86), -86)
   const dPost = new T.Mesh(new T.CylinderGeometry(0.14, 0.16, 1.9, 8), new T.MeshStandardMaterial({ color: 0x6b4a2f }))
@@ -246,6 +269,7 @@ async function main() {
           else if (name === 'Drone') game.action('KeyC')
           else if (name === 'Photo') game.action('KeyP')
           else if (name === 'Gear') game.menu('gear')
+          else if (name === 'Bag') bagUI.toggle()
           else if (name === 'Emotes') game.menu('emotes')
           else if (name === 'Lock-On') game.action('Tab')
           else if (name === 'Debug') debug.show()
@@ -311,6 +335,24 @@ async function main() {
     missionDirector.update(dt, game)
     worldFX.update(dt, game.time, dn.nightFactor, game.pos)
     westVillage.update(dt, game.pos)
+    villageWildlife.update(dt, game.pos, game.time, (id, n) => {
+      const left = survival.pickup(id, n)
+      survival.save(localStorage)
+      return left
+    })
+    survival.handle(
+      villageWildlife.sim,
+      {
+        guarding: game.a.guard > 0,
+        rolling: game.a.dodge > 0,
+        facing: () => true,
+      },
+      (id, n, p) => villageWildlife.drop(id, n, p.x, p.y, p.z),
+    )
+    if (survival.update(dt)) {
+      game.teleport('Your House (Village)')
+      survival.save(localStorage)
+    }
     weapons.preUpdate()
     weapons.update(dt)
     if (mobileHud) {

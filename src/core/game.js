@@ -434,6 +434,10 @@ export class Game {
     if (this.view !== 'play') return
     if (k === 'KeyB') this.menu('emotes')
     if (k === 'KeyI') this.menu('gear')
+    if (k === 'KeyG') {
+      this.bagUI?.toggle?.()
+      return
+    }
     if (k === 'KeyF') this.interact()
     if (k === 'KeyE' || k === 'Digit1') this.loot?.eat?.(this)
     if (k === 'Space' && !this.ride) {
@@ -539,6 +543,22 @@ export class Game {
     this.abyssalBoss?.damageNearby?.(pos, range, hitDmg, 22, this)
     this.lycagon?.damageNearby?.(pos, range, hitDmg, 24, this)
     this.damageMonoliths?.(pos, range, hitDmg)
+    if (this.survival && this.villageWildlife) {
+      const lp = {
+        x: pos.x - this.villageWildlife.group.position.x,
+        y: pos.y - this.villageWildlife.group.position.y,
+        z: pos.z - this.villageWildlife.group.position.z,
+      }
+      const hits = this.survival.melee(this.villageWildlife.sim, lp, {
+        key: 'atk_' + a.combo,
+        k: 0.5,
+        heading: this.yaw + Math.PI,
+        weapon: wDef?.id || 'sabres',
+        damage: (wDef?.damage || 14) + (this.upgrades?.blade || 0) * 6,
+        reach: wDef?.reach || 2.2,
+      })
+      if (hits > 0) this.sound.play('hit')
+    }
     // Combat interaction with living NPCs & Outpost Guards
     for (let npc of this.crowd) {
       if (!npc.alive || distance(npc.root.position, pos) > range + 1.2) continue
