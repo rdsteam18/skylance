@@ -214,7 +214,14 @@ export function landscape(scene, obstacles, optimizer) {
   for (let i = 0; i < 19; i++) {
     let x = r(-125, 126),
       z = r(-169, -104)
-    if (abs(x) < 28 || abs(x - 60) < 18) continue
+    if (
+      abs(x) < 28 ||
+      abs(x - 60) < 18 ||
+      hypot(x + 72, z + 135) < 48 ||
+      hypot(x - 68, z + 85) < 46 ||
+      (abs(x + 220) < 110 && abs(z + 30) < 110)
+    )
+      continue
     const h = r(17, 51),
       w = r(9, 21)
     gem(env, 0x716677, x, h * 0.18, z, w, h * 0.77, w * 0.75).rotation.z = r(-0.43, 0.43)
