@@ -355,9 +355,8 @@ async function main() {
   await progress(95, 'Fitting the hunter’s gear…')
   let first = true
   let frameCount = 0
-  // Throttle shadow-map rendering (every 2nd frame desktop, every 3rd mobile) -> cuts GPU freeze massively!
-  renderer.shadowMap.autoUpdate = false
-  renderer.shadowMap.needsUpdate = true
+  // Keep shadowMap.autoUpdate enabled to prevent shadow/post-processing rendering artifacts
+  renderer.shadowMap.autoUpdate = true
   function render(alpha, dt, now) {
     if (failed) return
     frameCount++
@@ -369,8 +368,6 @@ async function main() {
     sky.update(camera, game.pos, settings.sun, game.danger)
     snapSunShadow(sky.light, game.pos, sunDir.value, 74)
     const tier = game.graphics.tier
-    const shadowStep = touch || tier <= 1 ? 3 : 2
-    if (frameCount % shadowStep === 0) renderer.shadowMap.needsUpdate = true
     gfx.cull()
     pose()
     wire.sync()

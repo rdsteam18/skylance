@@ -269,7 +269,7 @@ export class BossSystem {
       return
     }
     if (game.a?.dodge > 0) return
-    game.hp = Math.max(1, game.hp - dmg)
+    game.hp = Math.max(0, game.hp - dmg)
     game.sound?.play?.('hit')
     game.dmgPopup?.(game.pos, '-' + dmg, 'hurt')
     if (Number.isFinite(dx) && Number.isFinite(dz)) {
@@ -597,7 +597,7 @@ export class LycagonBoss {
       return
     }
     if (game.a?.dodge > 0) return
-    game.hp = Math.max(1, game.hp - dmg)
+    game.hp = Math.max(0, game.hp - dmg)
     game.sound?.play?.('hit')
     game.dmgPopup?.(game.pos, '-' + dmg, 'hurt')
     if (Number.isFinite(dx) && Number.isFinite(dz)) {

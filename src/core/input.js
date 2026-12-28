@@ -95,6 +95,7 @@ export class Input {
   uiOpen = false
   _lastMouseX = null
   _lastMouseY = null
+  attackHeld = false
   _ac = new AbortController()
   _resetTouch = null
   constructor(canvas, sound, action) {
@@ -128,6 +129,7 @@ export class Input {
       this.uiOpen = !!open
       if (this.uiOpen) {
         this._lastMouseX = this._lastMouseY = null
+        this.attackHeld = false
         this.exitLock()
       } else {
         requestLock()
@@ -218,6 +220,7 @@ export class Input {
     }
     const releasePointer = (e, isUp = false) => {
       if (e.button === 2) up('KeyQ')
+      if (e.button === 0 || isUp) this.attackHeld = false
       if (
         isUp &&
         !this.locked &&
@@ -244,12 +247,18 @@ export class Input {
       if (e.pointerType !== 'touch') {
         if (this.locked) {
           if (e.button === 2) down('KeyQ')
-          else if (e.button === 0) action('Attack')
+          else if (e.button === 0) {
+            this.attackHeld = true
+            action('Attack')
+          }
           return
         }
         if (!this.uiOpen) requestLock()
         if (e.button === 2) down('KeyQ')
-        else if (e.button === 0 && this.sandboxLook) action('Attack')
+        else if (e.button === 0) {
+          this.attackHeld = true
+          if (this.sandboxLook) action('Attack')
+        }
         drag = { x, y, id, moved: false, type: e.pointerType }
         return
       }
@@ -280,13 +289,16 @@ export class Input {
     document.addEventListener(
       'mousemove',
       (e) => {
-        if (touch || this.uiOpen) return
+        if (this.uiOpen) return
         if (this.locked) {
           applyLookDelta(e.movementX || 0, e.movementY || 0)
-        } else if (this.sandboxLook) {
+        } else if (this.sandboxLook || (e.buttons & 1) || (e.buttons & 2)) {
           if (this._lastMouseX !== null) {
             applyLookDelta(e.clientX - this._lastMouseX, e.clientY - this._lastMouseY)
           }
+          this._lastMouseX = e.clientX
+          this._lastMouseY = e.clientY
+        } else {
           this._lastMouseX = e.clientX
           this._lastMouseY = e.clientY
         }

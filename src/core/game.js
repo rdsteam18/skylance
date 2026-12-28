@@ -1396,7 +1396,7 @@ export class Game {
             c.knock.addScaledVector(dir, -8)
             fx.flash(pos, 0x1dffff)
           } else if (this.a.dodge <= 0) {
-            this.hp = max(1, this.hp - 12)
+            this.hp = max(0, this.hp - 12)
             this.sound.play('hit')
           }
         }
@@ -1455,6 +1455,17 @@ export class Game {
       this.companion(dt)
       this.ambient(dt)
       this.combat(dt)
+      if (this.input?.attackHeld && !this.ride && this.view === 'play' && this.a.attack <= 0.01) {
+        this.attack()
+      }
+      if (this.hp <= 0) {
+        this.hp = this.maxHp
+        this.karma = 0
+        this.karmaTimer = 0
+        this.teleport('Outpost')
+        this.sound.play('burst')
+        this.say('You fell in battle! Respawned at Firstia Outpost.', 4.5)
+      }
       this.activities(dt)
       this.fx.update(dt, this.cam.camera, this.time, this.settings.rain)
       if ((this.saveClock += dt) > 2.6) {

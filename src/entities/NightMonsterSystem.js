@@ -356,7 +356,7 @@ export class NightMonsterSystem {
               game.dmgPopup?.(pos, 'PARRY!', 'parry')
             } else if (game.a?.dodge <= 0) {
               const hurt = isWolf ? 11 : 20
-              game.hp = Math.max(1, game.hp - hurt)
+              game.hp = Math.max(0, game.hp - hurt)
               game.sound?.play?.('hit')
               game.dmgPopup?.(pos, '-' + hurt, 'hurt')
             }
