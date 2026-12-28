@@ -286,16 +286,20 @@ export function hud(game, quality, debug) {
     const qTitle = document.querySelector('#quest h2')
     if (qTitle && game.missionDirector) qTitle.textContent = game.missionDirector.title
     $('objective').textContent =
-      game.missionDirector?.act === 2 && !game.race ? game.missionDirector.objective : game.objective
+      game.missionDirector?.act >= 2 && !game.race ? game.missionDirector.objective : game.objective
     $('questkind').textContent = game.race
       ? 'SIDE ACTIVITY'
-      : game.missionDirector?.act === 2
-        ? game.missionDirector.act2Step >= 5
-          ? 'ACT 2 COMPLETE'
-          : 'MAIN STORY · ACT 2'
-        : game.step === 4
-          ? 'COMPLETED'
-          : 'MAIN QUEST'
+      : game.missionDirector?.act === 3
+        ? game.missionDirector.act3Step >= 6
+          ? 'CAMPAIGN COMPLETE'
+          : 'MAIN STORY · ACT 3'
+        : game.missionDirector?.act === 2
+          ? game.missionDirector.act2Step >= 5
+            ? 'ACT 2 COMPLETE'
+            : 'MAIN STORY · ACT 2'
+          : game.step === 4
+            ? 'COMPLETED'
+            : 'MAIN QUEST'
     if ($('steps').dataset.n !== String(game.step)) {
       $('steps').innerHTML = Array.from(
         { length: 4 },
@@ -312,18 +316,21 @@ export function hud(game, quality, debug) {
     $('speed').querySelector('b').textContent = ['car', 'bike'].includes(a.mount)
       ? 'G' + (1 + Math.floor(Math.abs(a.speed) / 7))
       : a.mount || ''
+    const lBoss = game.lycagonActive ? game.lycagon : null
     const aBoss = game.abyssalActive ? game.abyssalBoss : null
     const rBoss = game.regionalBosses?.activeBoss
-    const shownBoss = foe || aBoss || rBoss
+    const shownBoss = foe || lBoss || aBoss || rBoss
     $('boss').hidden = !shownBoss
     if (shownBoss) {
-      $('enemy').textContent = aBoss
-        ? aBoss.name
-        : rBoss
-          ? rBoss.name
-          : foe.elite
-            ? 'ASHEN RONIN'
-            : 'TOMBGUARD COLOSSUS'
+      $('enemy').textContent = lBoss
+        ? lBoss.name
+        : aBoss
+          ? aBoss.name
+          : rBoss
+            ? rBoss.name
+            : foe.elite
+              ? 'ASHEN RONIN'
+              : 'TOMBGUARD COLOSSUS'
       $('health').style.width = (shownBoss.hp / shownBoss.max) * 100 + '%'
       $('stagger').style.width = shownBoss.stagger + '%'
       $('warning').textContent =

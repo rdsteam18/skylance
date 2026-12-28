@@ -86,8 +86,14 @@ export class DayNightCycle {
     else if (this.hour >= 4.5 && this.hour < 6.5) nightFactor = 1 - (this.hour - 4.5) / 2
 
     this.starMat.opacity = nightFactor * 0.9
-    this.stars.visible = nightFactor > 0.02
-    this.moonLight.intensity = nightFactor * 0.85
+    this.stars.visible = nightFactor > 0.02 || !!game?.missionDirector?.eclipseActive
+    if (game?.missionDirector?.eclipseActive) {
+      this.moonLight.color.setHex(0xd946ef)
+      this.moonLight.intensity = 1.25
+    } else {
+      this.moonLight.color.setHex(0x9bc4ff)
+      this.moonLight.intensity = nightFactor * 0.85
+    }
 
     // Smoothly reset warning before next evening
     if (this.hour < 19) this.sunsetWarned = false

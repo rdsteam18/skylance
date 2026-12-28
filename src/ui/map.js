@@ -28,9 +28,9 @@ const markers = Object.fromEntries(
     return [k, img]
   }),
 )
-const x0 = -246,
+const x0 = -640,
   z0 = -470,
-  W = 460,
+  W = 854,
   H = 660,
   S = 3
 function raster(blocks) {
@@ -260,6 +260,7 @@ export class TacticalMap {
         ['ANCIENT RUINS', -27, -395],
         ['SUNKEN GORGE', -96, -230],
         ['MOONLIT SHRINE', 88, -280],
+        ['RABITUZA CITADEL', -18, -320],
         ['COASTAL ROAD', 86, -117],
         ['RAILWAY BRIDGE', -57, -305],
       ]) {

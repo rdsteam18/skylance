@@ -9,6 +9,8 @@ export const DESTINATIONS = Object.freeze([
   'Boss Arena',
   'Act 2: Aetherwind',
   'Act 2: Sea Shrine Boss',
+  'Act 3: Citadel Breach',
+  'Act 3: Final Boss (Lycagon)',
 ])
 
 // Sources are actual collision meshes, THREE.Box3 or THREE.Sphere instances.

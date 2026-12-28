@@ -306,6 +306,22 @@ export class Game {
       this.missionDirector?.jumpTo?.(4, this)
       return
     }
+    if (name === 'Act 3: Citadel Breach') {
+      this.panel = ''
+      this.view = 'play'
+      this.ride = null
+      this.boarding = null
+      this.missionDirector?.jumpToAct3?.(3, this)
+      return
+    }
+    if (name === 'Act 3: Final Boss (Lycagon)') {
+      this.panel = ''
+      this.view = 'play'
+      this.ride = null
+      this.boarding = null
+      this.missionDirector?.jumpToAct3?.(5, this)
+      return
+    }
     const dest = { Outpost: spawn, Stables: stable, Highway: garage, Train: ramp, 'Boss Arena': arena }[
       name
     ].clone()
@@ -448,6 +464,8 @@ export class Game {
     this.nightMonsters?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.knockback, this)
     this.regionalBosses?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.stagger, this)
     this.abyssalBoss?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.stagger, this)
+    this.lycagon?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.stagger, this)
+    this.damageMonoliths?.(this.pos, spec.range, spec.damage + bonusDmg)
   }
   attack() {
     const { a, pos, fx } = this
@@ -475,6 +493,8 @@ export class Game {
     this.nightMonsters?.damageNearby?.(pos, range, hitDmg, 8.5, this)
     this.regionalBosses?.damageNearby?.(pos, range, hitDmg, 18, this)
     this.abyssalBoss?.damageNearby?.(pos, range, hitDmg, 22, this)
+    this.lycagon?.damageNearby?.(pos, range, hitDmg, 24, this)
+    this.damageMonoliths?.(pos, range, hitDmg)
     // Combat interaction with living NPCs & Outpost Guards
     for (let npc of this.crowd) {
       if (!npc.alive || distance(npc.root.position, pos) > range + 1.2) continue
@@ -516,6 +536,23 @@ export class Game {
         if (npc.role !== 'guard') this.karma = min(5, this.karma + 1)
         this.karmaTimer = 22
         this.say(npc.role === 'guard' ? 'Outpost guard defeated.' : 'Wanted level increased!')
+      }
+    }
+  }
+  damageMonoliths(pos, range, dmg) {
+    for (const m of this.eclipseMonoliths || []) {
+      if (m.broken) continue
+      if (Math.hypot(m.pos.x - pos.x, m.pos.z - pos.z) > range + 2.2) continue
+      m.hp -= dmg
+      this.sound.play('clang')
+      this.vfx?.emitImpactBurst?.(m.pos, { x: 0, z: 1 }, 12)
+      this.dmgPopup?.(m.pos, String(Math.round(dmg)), 'hit')
+      if (m.hp <= 0) {
+        m.broken = true
+        m.root.visible = false
+        this.sound.play('burst')
+        this.vfx?.emitSparks?.(m.pos, 26, 0xd946ef)
+        this.say('Eclipse Seal Monolith shattered!', 2.6)
       }
     }
   }

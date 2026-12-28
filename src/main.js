@@ -34,7 +34,7 @@ import { DayNightCycle } from './shaders/DayNightCycle.js'
 import { WildlifeSystem } from './entities/WildlifeSystem.js'
 import { NightMonsterSystem } from './entities/NightMonsterSystem.js'
 import { RegionalBossSystem } from './entities/RegionalBossSystem.js'
-import { BossSystem } from './entities/BossSystem.js'
+import { BossSystem, LycagonBoss } from './entities/BossSystem.js'
 import { MissionDirector } from './story/MissionDirector.js'
 import { CombatPolish } from './entities/CombatPolish.js'
 import { buildWorldInteractions } from './world/WorldInteractions.js'
@@ -168,12 +168,14 @@ async function main() {
   // Second scheduled Passenger Express Train ("The Frontier Line") + multi-species alpha-cutout trees
   const express = (game.express = new PassengerTrainSystem(scene))
   buildHeroTrees(scene)
-  buildRegionalArenas(scene)
+  const arenas = buildRegionalArenas(scene)
+  game.eclipseMonoliths = arenas.monoliths
   const dayNight = (game.dayNight = new DayNightCycle(scene))
   const wildlife = (game.wildlife = new WildlifeSystem(scene))
   const nightMonsters = (game.nightMonsters = new NightMonsterSystem(scene))
   const regionalBosses = (game.regionalBosses = new RegionalBossSystem(scene))
   const abyssalBoss = (game.abyssalBoss = new BossSystem(scene))
+  const lycagon = (game.lycagon = new LycagonBoss(scene))
   const missionDirector = (game.missionDirector = new MissionDirector(saved?.mission))
   const polish = (game.polish = new CombatPolish(scene))
   const worldFX = (game.worldFX = buildWorldInteractions(scene))
@@ -220,9 +222,10 @@ async function main() {
     express.update(dt, sound)
     const dn = dayNight.update(dt, camera.position, settings, game)
     wildlife.update(dt, game.time, game.pos)
-    nightMonsters.update(dt, dn.isNight, game)
+    nightMonsters.update(dt, dn.isNight || missionDirector.eclipseActive, game)
     regionalBosses.update(dt, game.time, game)
     game.abyssalActive = abyssalBoss.update(dt, game.time, game)
+    game.lycagonActive = lycagon.update(dt, game.time, game)
     missionDirector.update(dt, game)
     worldFX.update(dt, game.time, dn.nightFactor, game.pos)
     polish.update(dt, camera, game)
