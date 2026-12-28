@@ -245,7 +245,14 @@ export class ArmyPatrolSystem {
       const step = speed * dt
       s.x += dx * inv * step
       s.z += dz * inv * step
-      s.y = safeGroundY(s.x, s.z, s.y)
+      if (this.world?.slide) {
+        const to = (this._slideTmp || (this._slideTmp = new THREE.Vector3())).set(s.x, s.y, s.z)
+        this.world.slide(s.root.position, to, 0.36, 1.95)
+        s.x = to.x
+        s.y = to.y
+        s.z = to.z
+      }
+      s.y = this.world?.surfaceHeight ? this.world.surfaceHeight(s.x, s.z, s.y) + 0.025 : safeGroundY(s.x, s.z, s.y)
       s.root.position.set(s.x, s.y, s.z)
     }
   }
@@ -412,6 +419,7 @@ export class ArmyPatrolSystem {
     if (step <= 0) return
 
     const t = Number.isFinite(time) ? time : game?.time || 0
+    this.world=game
     const monsters = game ? this.refreshThreats(game) : []
     if(game)this.defendCastle(game,step)
     this.alarmDelay -= step

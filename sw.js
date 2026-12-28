@@ -1,4 +1,4 @@
-const CACHE = 'skylance-pwa-v31'
+const CACHE = 'skylance-pwa-v32'
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg']
 
 self.addEventListener('install', (e) => {
