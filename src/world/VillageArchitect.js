@@ -170,11 +170,17 @@ export function buildRegionalVillages(scene, blocks) {
   for (const [x, z, a, id, bp] of twPlan) place(x, z, a, id, bp, coastalTheme)
 
   const twRoot = group(scene, twX, floorAt(twX, twZ), twZ)
-  box(twRoot, 0x8b623f, 15, 0.4, 0, 22, 0.28, 4.4)
-  for (let px = 6; px <= 24; px += 4.5) {
-    for (const s of [-1.8, 1.8]) cyl(twRoot, 0x4f3524, px, -1.6, s, 0.22, 0.22, 4.2, 8)
+  // Long harbor pier running from village shore (x=74) out into deep ocean (x=144)
+  box(twRoot, 0x8b623f, 41, 0.4, 0, 70, 0.28, 4.4)
+  for (let px = 8; px <= 74; px += 6) {
+    for (const s of [-1.8, 1.8]) {
+      cyl(twRoot, 0x4f3524, px, -4.6, s, 0.22, 0.25, 10.2, 8)
+      cyl(twRoot, 0x6a4930, px, 0.9, s, 0.14, 0.14, 1.0, 6)
+    }
   }
-  const lh = group(twRoot, 22, 0.5, -5.5)
+  // Coastal headland lighthouse at (124, -91) overlooking the pier & sea
+  const lh = group(twRoot, 56, 0.2, -6)
+  cyl(lh, 0x6b6a66, 0, -2.5, 0, 3.4, 4.2, 6.0, 12)
   cyl(lh, 0xf2ece0, 0, 6, 0, 1.05, 1.85, 12, 14)
   cyl(lh, 0xb8382c, 0, 8.5, 0, 1.25, 1.4, 2.2, 14)
   const beacon = group(lh, 0, 12.6, 0)
@@ -182,7 +188,7 @@ export function buildRegionalVillages(scene, blocks) {
   cyl(lh, 0x1e3848, 0, 13.7, 0, 0.05, 1.2, 1.2, 12)
   animProps.push({ type: 'beacon', obj: beacon })
   box(twRoot, 0x7b6d62, 0, 0.25, 0, 12, 0.5, 4.2)
-  cratePositions.push([twX + 10, twZ + 1, 0.1], [twX + 13, twZ - 1.2, 0.5])
+  cratePositions.push([twX + 10, twZ + 1, 0.1], [twX + 68, twZ - 1.2, 0.5])
 
   // Render all market & harbor crates in a SINGLE draw call!
   addInstancedCrates(scene, cratePositions)
