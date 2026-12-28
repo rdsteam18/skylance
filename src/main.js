@@ -25,7 +25,16 @@ import { updateWindField } from './shaders/WindField.js'
 import { ParticleVFXSystem } from './entities/ParticleVFXSystem.js'
 import { RagdollManager, ImpactDecalPool } from './entities/NPCSystem.js'
 import { LootFoodSystem } from './entities/LootFoodSystem.js'
-import { buildEnterableTown } from './world/ArchitectureBuilder.js'
+import { buildRegionalVillages } from './world/VillageArchitect.js'
+import { PassengerTrainSystem } from './entities/PassengerTrainSystem.js'
+import { buildHeroTrees } from './world/TreeGenerator.js'
+import { buildRegionalArenas } from './world/WorldExpansion.js'
+import { DayNightCycle } from './shaders/DayNightCycle.js'
+import { WildlifeSystem } from './entities/WildlifeSystem.js'
+import { NightMonsterSystem } from './entities/NightMonsterSystem.js'
+import { RegionalBossSystem } from './entities/RegionalBossSystem.js'
+import { CombatPolish } from './entities/CombatPolish.js'
+import { buildWorldInteractions } from './world/WorldInteractions.js'
 import { ocean } from './shaders/water.js'
 import { post } from './shaders/post.js'
 
@@ -145,11 +154,22 @@ async function main() {
   const gi = (game.gi = new GlobalIllumination(scene))
   const ragdolls = (game.ragdolls = new RagdollManager())
   const decals = (game.decals = new ImpactDecalPool(scene))
-  // Enterable frontier houses with hinged doors, furnished 3D interiors & lootable chests
+  // 3 Distinct Villages (Firstia, Aetherwind Timber Mill, Tidewatch Harbor) with 100% enterable houses & chests
   const saved = load()
-  game.houses = buildEnterableTown(scene, blocks)
+  const villages = (game.villages = buildRegionalVillages(scene, blocks))
+  game.houses = villages.houses
   game.loot = new LootFoodSystem(scene, saved?.looted || [], saved?.food ?? 2)
   for (const h of game.houses) game.loot.addChest(h.chestSpawn)
+  // Second scheduled Passenger Express Train ("The Frontier Line") + multi-species alpha-cutout trees
+  const express = (game.express = new PassengerTrainSystem(scene))
+  buildHeroTrees(scene)
+  buildRegionalArenas(scene)
+  const dayNight = (game.dayNight = new DayNightCycle(scene))
+  const wildlife = (game.wildlife = new WildlifeSystem(scene))
+  const nightMonsters = (game.nightMonsters = new NightMonsterSystem(scene))
+  const regionalBosses = (game.regionalBosses = new RegionalBossSystem(scene))
+  const polish = (game.polish = new CombatPolish(scene))
+  const worldFX = (game.worldFX = buildWorldInteractions(scene))
   // Always ensure golden-hour PMREM environment shine is bound on startup
   sky.setEnvironment(true)
   game.hero.setEnvMap?.(scene.environment)
@@ -189,6 +209,21 @@ async function main() {
     pose()
     wire.sync()
     vfx.update(dt, weather.wind * 0.4, weather.wind * 0.12)
+    villages.update(dt)
+    express.update(dt, sound)
+    const dn = dayNight.update(dt, camera.position, settings, game)
+    wildlife.update(dt, game.time, game.pos)
+    nightMonsters.update(dt, dn.isNight, game)
+    regionalBosses.update(dt, game.time, game)
+    worldFX.update(dt, game.time, dn.nightFactor, game.pos)
+    polish.update(dt, camera, game)
+    // Ambient day/night soundscape (crickets, distant wolf howl, dawn birds)
+    game.ambientTimer -= dt
+    if (game.ambientTimer <= 0 && !game.paused) {
+      game.ambientTimer = 6 + Math.random() * 8
+      if (dn.isNight) sound.play(Math.random() > 0.22 ? 'cricket' : 'howl')
+      else if (dayNight.hour >= 5.5 && dayNight.hour < 9) sound.play('bird')
+    }
     ragdolls.update(dt)
     decals.update(dt)
     water(renderer, camera, game.pos, tier)

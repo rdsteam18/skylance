@@ -93,6 +93,9 @@ export class Game {
   unlocked = []
   shards = 0
   core = 0
+  parts = { wolfFang: 0, crystalCore: 0, rawMeat: 0 }
+  upgrades = { blade: 0, vitality: 0, stamina: 0 }
+  ambientTimer = 3
   karma = 0
   karmaTimer = 0
   hitStop = 0
@@ -168,7 +171,10 @@ export class Game {
     return !!this.panel || this.view === 'photo'
   }
   get maxHp() {
-    return 120 + this.a.souls * 20
+    return 120 + this.a.souls * 20 + (this.upgrades?.vitality || 0) * 25
+  }
+  dmgPopup(worldPos, text, kind = 'hit') {
+    this.polish?.popup?.(worldPos, text, kind)
   }
   get goal() {
     if (this.race) return this.race.target
@@ -350,6 +356,11 @@ export class Game {
       this.menu('map')
       return
     }
+    if (k === 'Tab') {
+      const locked = this.polish?.toggleLockOn?.(this)
+      if (locked) this.say('Target locked! Press [Tab] to release.', 1.6)
+      return
+    }
     if (this.view !== 'play') return
     if (k === 'KeyB') this.menu('emotes')
     if (k === 'KeyI') this.menu('gear')
@@ -390,9 +401,11 @@ export class Game {
     this.a.emote = ''
     this.sound.play('slash')
     this.fx.flash(this.pos, 0x38e8ff, 'slash', -this.yaw)
+    this.polish?.spawnSlash?.(this.pos, -this.yaw, 0x38e8ff, 0.35)
+    const bonusDmg = (this.upgrades?.blade || 0) * 6
     for (let e of this.enemies) {
       if (!e.root.visible || e.hp <= 0 || distance(this.pos, e.root.position) > spec.range + 1.48) continue
-      this.damage(e, spec.damage + this.a.souls * 4)
+      this.damage(e, spec.damage + this.a.souls * 4 + bonusDmg)
       e.stagger += spec.stagger
       this.hitStop = spec.hitStop
       this.sound.play('clang')
@@ -412,6 +425,8 @@ export class Game {
       if (npc.hp <= 0 && this.ragdolls) this.ragdolls.spawnCollapse(npc, dir, spec.knockback)
     }
     for (let it of this.fx.items) if (!it.broken && distance(it.p.position, this.pos) < spec.range) this.break(it)
+    this.nightMonsters?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.knockback, this)
+    this.regionalBosses?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.stagger, this)
   }
   attack() {
     const { a, pos, fx } = this
@@ -433,7 +448,11 @@ export class Game {
       this.sound.play('clang')
     }
     fx.flash(pos, 0x68ffff, 'slash', -this.yaw)
+    this.polish?.spawnSlash?.(pos, -this.yaw, a.combo === 0 ? 0xffcf55 : 0x52f2ff, a.combo === 1 ? -0.35 : 0.28)
     for (let it of fx.items) if (!it.broken && distance(it.p.position, pos) < range) this.break(it)
+    const hitDmg = [18, 28, 16][a.kit] + a.souls * 4 + (this.upgrades?.blade || 0) * 6
+    this.nightMonsters?.damageNearby?.(pos, range, hitDmg, 8.5, this)
+    this.regionalBosses?.damageNearby?.(pos, range, hitDmg, 18, this)
     // Combat interaction with living NPCs & Outpost Guards
     for (let npc of this.crowd) {
       if (!npc.alive || distance(npc.root.position, pos) > range + 1.2) continue
@@ -536,6 +555,18 @@ export class Game {
       this.say('We made it! Run along the roofs to the engine.')
       return
     }
+    if (this.express?.seated) {
+      this.express.seated = false
+      pos.x -= 2.4
+      pos.y = floorAt(pos.x, pos.z)
+      this.say('Stepped off the Frontier Line.')
+      return
+    }
+    if (this.express?.isNearSeat?.(pos)) {
+      this.express.seated = true
+      this.say('Seated on the Frontier Express! Press [F] to stand.', 3.5)
+      return
+    }
     if (this.nearChest) {
       this.loot.openChest(this.nearChest, this.sound, this.vfx, (t, s) => this.say(t, s))
       this.save()
@@ -546,6 +577,26 @@ export class Game {
       d.open = !d.open
       d.collider.max.y = d.open ? -999 : d.closedMaxY
       this.sound.play('creak')
+      return
+    }
+    if (this.nearMerchant) {
+      this.menu('gear')
+      return
+    }
+    if (this.nearCampfire) {
+      if ((this.parts?.rawMeat || 0) > 0) {
+        this.parts.rawMeat--
+        if (this.loot) this.loot.foodCount += 2
+        this.sound.play('eat')
+        this.vfx?.emitSparks?.(this.nearCampfire.pos, 14, 0xffaa38)
+        this.say('Cooked Raw Meat into 2× Roasted Meals! (+35 HP each)', 3.2)
+      } else {
+        this.dayNight?.advance?.(4)
+        this.hp = Math.min(this.maxHp, this.hp + 40)
+        this.sound.play('clear')
+        this.say(`Rested by the fire! Time is now ${this.dayNight?.formattedTime || 'later'}. (+40 HP)`, 3.2)
+      }
+      this.save()
       return
     }
     if (this.nearTask) {
@@ -683,18 +734,31 @@ export class Game {
     }
     this.nearDoor = this.houses?.map((h) => h.door).find((d) => distance(d.worldPos, pos) < 3.4) || null
     this.nearChest = this.loot?.chests.find((c) => !c.opened && distance(c.pos, pos) < 2.8) || null
+    this.nearMerchant = this.worldFX && distance(this.worldFX.merchantPos, pos) < 3.6
+    this.nearCampfire = this.worldFX?.campfires?.find((f) => distance(f.pos, pos) < 3.4) || null
+    this.nearExpress = !this.aboard && !this.ride && this.express?.isNearSeat?.(pos)
     const o = this.nearest()
-    this.hint = this.aboard
-      ? this.train.parked
-        ? 'Exit at ruins'
-        : 'Leave train'
-      : this.nearChest
-        ? 'Open chest'
-        : this.nearDoor
-          ? this.nearDoor.open
-            ? 'Close door'
-            : 'Open door'
-          : this.nearTrain()
+    this.hint = this.express?.seated
+      ? 'Stand up'
+      : this.aboard
+        ? this.train.parked
+          ? 'Exit at ruins'
+          : 'Leave train'
+        : this.nearChest
+          ? 'Open chest'
+          : this.nearMerchant
+            ? 'Merchant Shop'
+            : this.nearCampfire
+              ? (this.parts?.rawMeat || 0) > 0
+                ? 'Cook Raw Meat'
+                : 'Wait +4h / Rest'
+              : this.nearDoor
+                ? this.nearDoor.open
+                  ? 'Close door'
+                  : 'Open door'
+                : this.nearExpress
+              ? 'Sit on Express Train'
+              : this.nearTrain()
         ? 'Board train'
         : this.nearTask
           ? 'Start ' + this.nearTask.name
@@ -965,6 +1029,11 @@ export class Game {
         2.14,
         0.032,
       )
+    if (this.express?.seated) {
+      this.express.getActiveSeatWorld(pos)
+      this.a.speed = this.express.speed * this.express.length
+      this.a.emote = 'SIT_REST'
+    }
     if (this.houses) {
       for (const h of this.houses) {
         const targetAng = h.door.open ? Math.PI * 0.5 : 0

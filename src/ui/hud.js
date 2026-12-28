@@ -26,9 +26,11 @@ export function layout() {
    <h2>Operation: Iron Rail</h2><div id="objective"></div>
   </section>
   <canvas id="compass" width="840" height="116"></canvas>
+  <div id="clock"></div>
   <button id="radar" aria-label="Tactical map" data-key="KeyM"><canvas id="minimap"></canvas><kbd>M</kbd></button>
   <div id="location">${icon('pin')}<span id="region"></span></div>
   <div id="karma" hidden aria-label="Wanted Alert Level"></div>
+  <div id="timetable" hidden></div>
   <div id="bubble" hidden></div>
   <div id="guide">${icon('gem')}<span></span></div>
   <div id="boss" hidden><small id="enemy"></small><div class="bar"><i id="health"></i></div><div class="bar thin"><i id="stagger"></i></div><b id="warning"></b></div>
@@ -53,7 +55,7 @@ export function layout() {
  <div id="flypad" hidden>${button('KeyE', 'jump', 'Up')}${button('KeyQ', '', 'Down')}${button('KeyC', 'close', 'Return')}</div>
  <div id="modal" hidden>
   <div id="map" hidden><div id="mapArea"><canvas id="fullmap"></canvas><div class="mapTitle"><small>SKYLANCE &nbsp; / &nbsp; FRONTIER</small><h1>Tactical map</h1></div></div><aside>${close}<h2>Map legend</h2><div id="legend"></div><p>Click to set a waypoint. Drag to pan. Scroll to zoom.</p><button id="clear">Clear waypoint</button><button id="center">Recenter</button></aside></div>
-  <section class="panel" id="gear" hidden>${close}<small>PIP’S PORTAL</small><h1>Inventoria</h1><p id="inventory"></p><div id="presets"></div><button id="emotesOpen">Emote wheel</button></section>
+  <section class="panel" id="gear" hidden>${close}<small>PIP’S PORTAL &nbsp; / &nbsp; SHOP</small><h1>Inventoria</h1><p id="inventory"></p><div id="presets"></div><div id="shop"></div><button id="emotesOpen">Emote wheel</button></section>
   <section class="panel" id="emotes" hidden>${close}<small>HUNTER</small><h1>Emotes</h1><div id="emotelist"></div></section>
   <section class="panel" id="settings" hidden>${close}<small>SKYLANCE &nbsp; / &nbsp; PAUSED</small><h1>Field settings</h1>
   <button class="primary" id="continue">Continue</button>
@@ -191,8 +193,54 @@ export function hud(game, quality, debug) {
     $('flypad').hidden = !touch || view === 'play' || !!panel
     if (change) {
       for (let p of $('modal').children) p.hidden = p.id !== panel
+      const pts = game.parts || {}
       $('inventory').textContent =
-        game.shards + ' shards  ·  ' + game.core + ' core  ·  ' + a.souls + ' Vorpal Souls'
+        game.shards + ' shards · ' + (pts.wolfFang || 0) + ' fangs · ' + (pts.crystalCore || 0) + ' cores · ' + (pts.rawMeat || 0) + ' meat · ' + a.souls + ' Souls'
+      const shopEl = $('shop')
+      if (shopEl && panel === 'gear') {
+        const upg = game.upgrades || { blade: 0, vitality: 0 }
+        shopEl.innerHTML = [
+          `<button data-buy="blade">Forge Blade +6 DMG (${4 + upg.blade * 3} shards)</button>`,
+          `<button data-buy="vitality">Vitality +25 Max HP (${4 + upg.vitality * 3} shards)</button>`,
+          `<button data-buy="food">Buy Ration +1 Food (2 shards)</button>`,
+          `<button data-buy="cook">Cook Meat → +2 Food (${pts.rawMeat || 0} meat)</button>`,
+        ].join('')
+        shopEl.querySelectorAll('button').forEach((btn) => {
+          btn.onclick = () => {
+            const what = btn.dataset.buy
+            if (what === 'blade') {
+              const cost = 4 + upg.blade * 3
+              if (game.shards < cost) return game.say('Not enough shards!', 2)
+              game.shards -= cost
+              upg.blade++
+              game.sound.play('clang')
+              game.say(`Blade tempered to Lv.${upg.blade}! (+6 DMG)`, 2.5)
+            } else if (what === 'vitality') {
+              const cost = 4 + upg.vitality * 3
+              if (game.shards < cost) return game.say('Not enough shards!', 2)
+              game.shards -= cost
+              upg.vitality++
+              game.hp = game.maxHp
+              game.sound.play('clear')
+              game.say(`Max HP boosted to ${game.maxHp}!`, 2.5)
+            } else if (what === 'food') {
+              if (game.shards < 2) return game.say('Need 2 shards!', 2)
+              game.shards -= 2
+              if (game.loot) game.loot.foodCount++
+              game.sound.play('latch')
+              game.say('Bought 1× Frontier Ration!', 2)
+            } else if (what === 'cook') {
+              if ((pts.rawMeat || 0) < 1) return game.say('Defeat Shadow Wolves for Raw Meat!', 2.5)
+              pts.rawMeat--
+              if (game.loot) game.loot.foodCount += 2
+              game.sound.play('eat')
+              game.say('Cooked 2× Roasted Meals!', 2.5)
+            }
+            lastPanel = ''
+            game.save?.()
+          }
+        })
+      }
       Array.from($('presets').children).forEach((b, j) => b.classList.toggle('selected', a.kit === j))
       lastPanel = panel
       lastView = view
@@ -257,17 +305,19 @@ export function hud(game, quality, debug) {
     $('speed').querySelector('b').textContent = ['car', 'bike'].includes(a.mount)
       ? 'G' + (1 + Math.floor(Math.abs(a.speed) / 7))
       : a.mount || ''
-    $('boss').hidden = !foe
-    if (foe) {
-      $('enemy').textContent = foe.elite ? 'ASHEN RONIN' : 'TOMBGUARD COLOSSUS'
-      $('health').style.width = (foe.hp / foe.max) * 100 + '%'
-      $('stagger').style.width = foe.stagger + '%'
+    const rBoss = game.regionalBosses?.activeBoss
+    const shownBoss = foe || rBoss
+    $('boss').hidden = !shownBoss
+    if (shownBoss) {
+      $('enemy').textContent = rBoss ? rBoss.name : foe.elite ? 'ASHEN RONIN' : 'TOMBGUARD COLOSSUS'
+      $('health').style.width = (shownBoss.hp / shownBoss.max) * 100 + '%'
+      $('stagger').style.width = shownBoss.stagger + '%'
       $('warning').textContent =
-        foe.phase === 'wind'
-          ? foe.timer < 0.56
+        shownBoss.phase === 'wind'
+          ? shownBoss.timer < 0.56
             ? 'PARRY NOW'
-            : 'INCOMING SLASH'
-          : foe.phase === 'stagger'
+            : 'INCOMING STRIKE'
+          : shownBoss.phase === 'stagger'
             ? 'STAGGERED'
             : ''
     }
@@ -275,6 +325,16 @@ export function hud(game, quality, debug) {
     document.body.classList.toggle('flying', view === 'drone')
     document.body.classList.toggle('lancer', a.mount === 'horse' && a.kit === 1)
     $('fly').querySelector('b').textContent = '  ' + Math.round(cam.free.y) + ' m'
+    const tt = $('timetable')
+    if (tt && game.express) {
+      const showTT = game.express.seated || game.nearExpress
+      tt.hidden = !showTT
+      if (showTT) tt.textContent = game.express.timetableText
+    }
+    const clockEl = $('clock')
+    if (clockEl && game.dayNight) {
+      clockEl.textContent = game.dayNight.phaseIcon + ' ' + game.dayNight.formattedTime
+    }
     const foodBtn = $('food')
     if (foodBtn && game.loot) {
       foodBtn.querySelector('span').textContent = '🍖 ' + game.loot.foodCount

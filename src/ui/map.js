@@ -1,15 +1,17 @@
 import { V, min, max, clamp, PI, TAU, cos, sin, distance } from '../core/kit.js'
 import { paths, rail, road, coast, sites, arena, ramp, spawn } from '../world/layout.js'
+import { BOSS_ARENAS } from '../world/WorldExpansion.js'
+import { VILLAGE_STATIONS } from '../world/VillageArchitect.js'
 import { ground, noise } from '../world/terrain.js'
 import { icon } from './icons.js'
 const types = {
   gem: ['Story objective', 1],
   horse: ['Stables', 1],
   car: ['Garage', 2],
-  train: ['Train station', 3],
+  train: ['Train station', 4],
   flag: ['Side activities', 6],
-  sword: ['Boss arena', 1],
-  home: ['Safehouse', 1],
+  sword: ['Boss arena', 3],
+  home: ['Village / Camp', 3],
 }
 const gold = '#ffd568',
   blue = '#46ede4'
@@ -75,11 +77,25 @@ function raster(blocks) {
   const line = rail.getSpacedPoints(300).map((p) => [p.x, p.z])
   path(line, 3, '#151d26')
   path(line, 1.3, '#eee', [1, 3])
-  c.beginPath()
-  c.arc(-27, -366, 19, 0, TAU)
-  c.strokeStyle = '#8c9495'
-  c.lineWidth = 3
-  c.stroke()
+  // Frontier Express passenger railway connecting all 3 villages
+  const expr = [
+    [-12, 74],
+    [-42, -30],
+    [-72, -135],
+    [0, -110],
+    [68, -85],
+    [28, -5],
+    [-12, 74],
+  ]
+  path(expr, 2.4, '#1c2430')
+  path(expr, 1.1, '#ffd568', [2, 3])
+  for (const ba of BOSS_ARENAS) {
+    c.beginPath()
+    c.arc(ba.x, ba.z, ba.id === 'tombguard' ? 19 : 14, 0, TAU)
+    c.strokeStyle = '#' + ba.color.toString(16).padStart(6, '0')
+    c.lineWidth = 2.6
+    c.stroke()
+  }
   return base
 }
 export class TacticalMap {
@@ -231,14 +247,22 @@ export class TacticalMap {
     if (big) {
       for (let [label, x, z] of [
         ['GOLDEN PLAINS', -68, 7],
-        ['FIRSTIA', -43, 93],
-        ['ANCIENT RUINS', -93, -395],
+        ['FIRSTIA OUTPOST', -12, 92],
+        ['AETHERWIND MILL', -72, -155],
+        ['TIDEWATCH HARBOR', 68, -104],
+        ['ANCIENT RUINS', -27, -395],
+        ['SUNKEN GORGE', -96, -230],
+        ['MOONLIT SHRINE', 88, -280],
         ['COASTAL ROAD', 86, -117],
         ['RAILWAY BRIDGE', -57, -305],
       ]) {
-        c.font = '600 13px "Barlow Condensed"'
-        c.fillStyle = '#e5edf4ca'
+        c.font = '600 12px "Barlow Condensed"'
+        c.fillStyle = '#e5edf4da'
         c.fillText(label, (x - center.x) * k, (z - center.z) * k)
+      }
+      if (game.dayNight?.isNight) {
+        c.fillStyle = 'rgba(20, 12, 38, 0.22)'
+        c.fillRect(-w / 2, -h / 2, w, h)
       }
     }
     const marker = (id, v, color, limit = false) => {
@@ -268,13 +292,17 @@ export class TacticalMap {
       c.restore()
     }
     for (let s of sites) marker('flag', s, game.done.includes(s.id) ? '#70767e' : blue)
-    marker('home', V(-11, 0, 88), '#f5f4ee')
+    for (const vs of VILLAGE_STATIONS) marker('home', vs, '#f5f4ee')
     marker('train', V(13, 0, 72), 'white')
+    marker('train', V(-72, 0, -135), '#ffd568')
+    marker('train', V(68, 0, -85), '#ffd568')
     marker('train', ramp, 'white')
     marker('train', V(2, 0, -354), 'white')
     marker('horse', game.rides[0].root.position, '#faf5dc')
     for (let v of game.rides.slice(1)) marker('car', v.root.position, 'white')
-    marker('sword', arena, '#ff7256')
+    for (const ba of BOSS_ARENAS) {
+      marker('sword', ba, '#' + ba.color.toString(16).padStart(6, '0'))
+    }
     marker('gem', goal, gold, true)
     marker('gem', waypoint, blue, true)
     c.save()

@@ -96,6 +96,22 @@ export class Sound {
       this.tone(320, 190, 0.1, 0.14, 'noise')
       this.tone(480, 720, 0.24, 0.12, 'sine', 0.1)
     }
+    if (name === 'bell') {
+      this.tone(988, 980, 1.35, 0.18, 'sine')
+      this.tone(1976, 1960, 0.9, 0.08, 'triangle', 0.02)
+      this.tone(988, 980, 1.1, 0.14, 'sine', 0.45)
+    }
+    if (name === 'cricket') {
+      for (let i = 0; i < 3; i++) this.tone(4200, 4400, 0.06, 0.025, 'sine', i * 0.09)
+    }
+    if (name === 'howl') {
+      this.tone(290, 420, 0.9, 0.06, 'sine')
+      this.tone(420, 260, 1.2, 0.05, 'sine', 0.85)
+    }
+    if (name === 'bird') {
+      this.tone(1680, 2380, 0.12, 0.035, 'sine')
+      this.tone(2120, 1520, 0.14, 0.03, 'sine', 0.16)
+    }
   }
   update(dt, a, boss, water, wet, paused, underwater = false) {
     if (!this.ctx) return
