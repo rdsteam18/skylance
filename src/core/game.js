@@ -453,6 +453,11 @@ export class Game {
       this.say('Weapon: ' + (this.weapons?.current?.name || 'Twin sabres'), 1.8)
       return
     }
+    const skillMap = { Digit8: 'whirlwind', Digit9: 'vorpalDash', Digit0: 'warCry', Minus: 'guardBreak' }
+    if (skillMap[k] && this.skillsSystem) {
+      this.skillsSystem.trigger(skillMap[k], this)
+      return
+    }
     if (k === 'Tab') {
       const locked = this.polish?.toggleLockOn?.(this)
       if (locked) this.say('Target locked! Press [Tab] to release.', 1.6)

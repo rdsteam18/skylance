@@ -33,6 +33,12 @@ import { buildHeroTrees } from './world/TreeGenerator.js'
 import { buildVehicleFleet } from './entities/VehicleFleet.js'
 import { buildVehicleRoadPolish } from './shaders/VehicleRoadPolish.js'
 import { buildVehicleScenicStrip } from './world/VehicleScenicStrip.js'
+import { buildMountsAndAnimals } from './entities/MountsAndAnimalsPolish.js'
+import { buildCastleCrownAndArmy } from './world/castle/CastleCrownAndArmy.js'
+import { applyMonsterTextures } from './entities/MonsterVisualPolish.js'
+import { buildVillageRoadConnector } from './world/VillageRoadConnector.js'
+import { SkillAndLifeSystem } from './entities/NPCLifeAndSkills.js'
+import { buildTrainPathPolish } from './world/TrainPathPolish.js'
 import { road as roadX } from './world/layout.js'
 import { WorldSpatialPlanner } from './world/WorldSpatialPlanner.js'
 import { buildRailwayNetwork } from './world/RailwayBuilder.js'
@@ -194,6 +200,19 @@ async function main() {
   const roadPolish = (game.roadPolish = buildVehicleRoadPolish(scene, { roadX, groundY: floorAt }))
   const scenicStrip = (game.scenicStrip = buildVehicleScenicStrip(scene, { roadX, groundY: floorAt }))
   const showroomExhaustPos = vehicleFleet.vehicles.map((v) => v.group.position)
+  // 6 Parallel AAA Studio Subagent Modules
+  const mountsShowroom = (game.mountsShowroom = buildMountsAndAnimals(scene, { groundY: floorAt }))
+  const castleCrown = (game.castleCrown = buildCastleCrownAndArmy(scene, {
+    origin: game.castle?.origin || { x: -220, z: -220 },
+    groundY: floorAt,
+  }))
+  const villageRoads = (game.villageRoads = buildVillageRoadConnector(scene, { groundY: floorAt }))
+  const trainSignals = (game.trainSignals = buildTrainPathPolish(scene, {
+    railCurve: express.curve,
+    groundY: floorAt,
+  }))
+  const skillsSystem = (game.skillsSystem = new SkillAndLifeSystem(scene))
+  applyMonsterTextures(game)
   const arenas = buildRegionalArenas(scene)
   game.eclipseMonoliths = arenas.monoliths
   const dayNight = (game.dayNight = new DayNightCycle(scene))
@@ -364,6 +383,12 @@ async function main() {
       vehicleFleet.update(dt, game.time, settings.rain)
       roadPolish.update(dt, game.time, settings.rain, showroomExhaustPos)
       scenicStrip.update(dt, camera.position)
+      mountsShowroom.update(dt, game.time)
+      castleCrown.update(dt, game.time)
+      villageRoads.update(dt, game.time)
+      trainSignals.update(dt, game.time)
+      skillsSystem.update(dt)
+      skillsSystem.updateNPCJobs(game.crowd, game.time)
       westVillage.update(dt, game.pos)
       villageWildlife.update(dt, game.pos, game.time, (id, n) => {
         const left = survival.pickup(id, n)
