@@ -485,6 +485,7 @@ export class TacticalMap {
         ['SUNKEN GORGE', -96, -230],
         ['MOONLIT SHRINE', 88, -280],
         ['RABITUZA CITADEL', -85, -330],
+        ['ASHFALL VALLEY ☠', -380, -140],
         ['COASTAL ROAD', 86, -117],
         ['RAILWAY BRIDGE', -15, -278],
       ]) {

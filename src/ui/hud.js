@@ -345,13 +345,16 @@ export function hud(game, quality, debug) {
     $('speed').querySelector('b').textContent = ['car', 'bike'].includes(a.mount)
       ? 'G' + (1 + Math.floor(Math.abs(a.speed) / 7))
       : a.mount || ''
+    const mBoss = game.ashfall?.warActive && game.ashfall?.boss?.alive ? game.ashfall.boss : null
     const lBoss = game.lycagonActive ? game.lycagon : null
     const aBoss = game.abyssalActive ? game.abyssalBoss : null
     const rBoss = game.regionalBosses?.activeBoss
-    const shownBoss = foe || lBoss || aBoss || rBoss
+    const shownBoss = mBoss || foe || lBoss || aBoss || rBoss
     $('boss').hidden = !shownBoss
     if (shownBoss) {
-      $('enemy').textContent = lBoss
+      $('enemy').textContent = mBoss
+        ? mBoss.name
+        : lBoss
         ? lBoss.name
         : aBoss
           ? aBoss.name

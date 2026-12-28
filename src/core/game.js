@@ -330,6 +330,18 @@ export class Game {
       this.say('Castle Stage 1: Walk across the drawbridge into the courtyard & Throne Hall!', 4.5)
       return
     }
+    if (name === 'Ashfall Valley') {
+      this.panel = ''
+      this.view = 'play'
+      this.ride = null
+      this.boarding = null
+      const dest = V(-380, floorAt(-380, -134) + 0.3, -134)
+      this.state.relocate(dest)
+      this.pos.copy(dest)
+      this.cam.snap = true
+      this.say('Ashfall Cursed Valley · Touch the crimson altar with [F] to start the war!', 4.8)
+      return
+    }
     if (name === 'Your House (Village)') {
       this.panel = ''
       this.view = 'play'
@@ -491,12 +503,24 @@ export class Game {
       this.specialAttack(specialMap[k])
       return
     }
-    if (k === 'KeyR' && !this.ride && a.dodge <= 0 && this.stamina >= 19) {
+    if (k === 'KeyR' && !this.ride && a.dodge <= 0 && this.stamina >= 18) {
       this._dodgeSide = -(this._dodgeSide || 1)
       a.dodge = 0.35
+      a.attack = 0 // Cancel normal sword swings cleanly into a dodge
       a.dodgeDir = this._dodgeSide
-      this.stamina -= 19
+      const mx = (this.input.keys.has('KeyD') ? 1 : 0) - (this.input.keys.has('KeyA') ? 1 : 0)
+      const my = (this.input.keys.has('KeyW') ? 1 : 0) - (this.input.keys.has('KeyS') ? 1 : 0)
+      if (mx || my) {
+        const dyaw = this.input.yaw + Math.atan2(mx, my)
+        a.dodgeVec = { x: sin(dyaw), z: -cos(dyaw) }
+      } else {
+        // Neutral hop backward opposite facing
+        a.dodgeVec = { x: -sin(this.yaw), z: cos(this.yaw) }
+      }
+      this.stamina -= 18
       this.sound.play('slash')
+      this.fx?.flash?.(this.pos, 0x38f2ff, 'slash', -this.yaw)
+      this.vfx?.emitImpactBurst?.(this.pos, { x: a.dodgeVec.x, z: a.dodgeVec.z }, 10)
     }
     if (k === 'KeyQ' && !this.ride && this.stamina >= 10) {
       a.guard = 0.59
@@ -751,6 +775,10 @@ export class Game {
     }
   }
   interact() {
+    if (this.ashfall?.nearAltar?.(this.pos)) {
+      this.ashfall.startWar(this)
+      return
+    }
     if (this.home?.near()) return this.home.enter()
     const { a, pos, train } = this
     if (this.aboard) {
@@ -976,7 +1004,11 @@ export class Game {
     this.nearCampfire = this.worldFX?.campfires?.find((f) => distance(f.pos, pos) < 3.4) || null
     this.nearExpress = !this.aboard && !this.ride && this.express?.isNearSeat?.(pos)
     const o = this.nearest()
-    this.hint = this.home?.near() ? 'Enter My Room' : this.express?.seated
+    this.hint = this.ashfall?.getPrompt?.(this.pos)
+      ? this.ashfall.getPrompt(this.pos)
+      : this.home?.near()
+        ? 'Enter My Room'
+        : this.express?.seated
       ? 'Stand up'
       : this.aboard
         ? this.train.parked
@@ -1051,8 +1083,11 @@ export class Game {
       if (mag > 0.09) this.yaw = turn(this.yaw, yaw, 16, dt)
       a.speed = damp(a.speed, (sprint ? 9.47 : 5.14) * mag * [1, 0.89, 1.08][a.kit], 16, dt)
       if (a.dodge > 0) {
-        const side = a.dodgeDir || 1
-        v.set(cos(this.yaw) * side, 0, sin(this.yaw) * side).multiplyScalar(12)
+        if (a.dodgeVec) v.set(a.dodgeVec.x, 0, a.dodgeVec.z).multiplyScalar(13.5)
+        else {
+          const side = a.dodgeDir || 1
+          v.set(cos(this.yaw) * side, 0, sin(this.yaw) * side).multiplyScalar(12)
+        }
       } else v.set(sin(yaw), 0, -cos(yaw)).multiplyScalar(a.speed)
     }
     if (!this.aboard) {
@@ -1455,7 +1490,20 @@ export class Game {
       // Steering: hostile pursuit, panic flee, or calm daily routine
       let dir = V()
       let moveSpd = 0.7 + (j % 4) * 0.14
-      if (c.hostile && this.karma > 0 && dPlayer < 45 && !this.isIndoors) {
+      const monster = c.role==='guard' && this.armyPatrol?.nearest(p)
+      if(monster){
+        const q=monster.root.position
+        dir.copy(q).sub(p).setY(0)
+        c.root.rotation.y=turn(c.root.rotation.y,Math.atan2(-dir.x,-dir.z),12,dt)
+        moveSpd=0
+        if(dir.lengthSq()>2.6**2)moveSpd=5.6
+        else if(c.attackCd<=0){
+          c.attackCd=1.05
+          this.armyPatrol.strike(this,monster,19,p)
+          c.speech='Hold the line!'
+          c.speechTime=.65
+        }
+      } else if (c.hostile && this.karma > 0 && dPlayer < 45 && !this.isIndoors) {
         dir.copy(pos).sub(p).setY(0).normalize()
         moveSpd = dPlayer > 2.6 ? 4.4 : 0
         if (dPlayer < 2.9 && c.attackCd <= 0) {
@@ -1496,6 +1544,7 @@ export class Game {
       // Drive SkinnedMesh NPCCharacter skeletal animation with built-in distance throttling
       if (c.char) {
         const animMode =
+          monster && c.attackCd > .78 ? 'STRIKE' :
           c.speechTime > 0 && moveSpd <= 2.6
             ? 'TALK'
             : moveSpd > 2.6

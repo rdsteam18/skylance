@@ -219,7 +219,7 @@ export class Input {
       this.stick = { x: 0, y: 0 }
     }
     const releasePointer = (e, isUp = false) => {
-      if (e.button === 2) up('KeyQ')
+      if (e.button === 2) up('KeyR')
       if (e.button === 0 || isUp) this.attackHeld = false
       if (
         isUp &&
@@ -246,7 +246,7 @@ export class Input {
         id = e.pointerId
       if (e.pointerType !== 'touch') {
         if (this.locked) {
-          if (e.button === 2) down('KeyQ')
+          if (e.button === 2) down('KeyR')
           else if (e.button === 0) {
             this.attackHeld = true
             action('Attack')
@@ -254,7 +254,7 @@ export class Input {
           return
         }
         if (!this.uiOpen) requestLock()
-        if (e.button === 2) down('KeyQ')
+        if (e.button === 2) down('KeyR')
         else if (e.button === 0) {
           this.attackHeld = true
           if (this.sandboxLook) action('Attack')

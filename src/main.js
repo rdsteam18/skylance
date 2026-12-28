@@ -1,3 +1,4 @@
+import { equipSamurai } from './entities/SamuraiCostume.js'
 import { frontierExpansion } from './world/FrontierExpansion.js'
 import * as T from 'three'
 import './ui/hud.css'
@@ -58,6 +59,7 @@ import { DemodogMonsterSystem } from './entities/DemodogMonsterSystem.js'
 import { RegionalBossSystem } from './entities/RegionalBossSystem.js'
 import { BossSystem, LycagonBoss } from './entities/BossSystem.js'
 import { MissionDirector } from './story/MissionDirector.js'
+import { CursedBattlefieldEvent } from './story/CursedBattlefieldEvent.js'
 import { LawAndJailSystem } from './story/LawAndJailSystem.js'
 import { CrimeAndArrestSystem } from './story/CrimeAndArrestSystem.js'
 import { ArmyPatrolSystem } from './entities/ArmyPatrolSystem.js'
@@ -168,6 +170,7 @@ async function main() {
     composite = post(renderer, scene)
   await progress(82, 'Configuring 4-tier graphics & foliage…')
   const gfx = graphics(scene, renderer, game, hardware, sky, land, maxAnisotropy)
+  const costumeReady = equipSamurai(game.hero.hunter)
   const pose = rigBatches(scene, [game.hero.root, game.pip.root])
   const wire = createCollisionOverlay(scene, () => [
     ...blocks,
@@ -223,7 +226,6 @@ async function main() {
     groundY: floorAt,
   }))
   const skillsSystem = (game.skillsSystem = new SkillAndLifeSystem(scene))
-  applyMonsterTextures(game)
   const arenas = buildRegionalArenas(scene)
   game.eclipseMonoliths = arenas.monoliths
   const dayNight = (game.dayNight = new DayNightCycle(scene))
@@ -232,6 +234,7 @@ async function main() {
   const regionalBosses = (game.regionalBosses = new RegionalBossSystem(scene))
   const abyssalBoss = (game.abyssalBoss = new BossSystem(scene))
   const lycagon = (game.lycagon = new LycagonBoss(scene))
+  game.monsterTextures = applyMonsterTextures(game)
   const missionDirector = (game.missionDirector = new MissionDirector(saved?.mission))
   const economy = (game.economy = new EconomySystem())
   const lawSystem = (game.lawSystem = new LawAndJailSystem(scene, { castleOrigin: { x: -220, z: -220 } }))
@@ -242,6 +245,7 @@ async function main() {
   const combatRegistry = (game.combatRegistry = new CombatTargetRegistry())
   registerWorldActors(combatRegistry, game)
   const demodogs = (game.demodogs = new DemodogMonsterSystem(scene, game))
+  const ashfall = (game.ashfall = new CursedBattlefieldEvent(scene, game))
   const fpView = (game.fpView = new FirstPersonView(camera))
   const gridInv = (game.gridInv = new InventoryGridModal(game))
   const polish = (game.polish = new CombatPolish(scene))
@@ -376,6 +380,7 @@ async function main() {
     console.warn('Shader pre-compilation skipped:', err?.message || err)
   }
   await progress(95, 'Fitting the hunter’s gear…')
+  await costumeReady
   let first = true
   let frameCount = 0
   // Keep shadowMap.autoUpdate enabled to prevent shadow/post-processing rendering artifacts
@@ -383,7 +388,6 @@ async function main() {
   function render(alpha, dt, now) {
     if (failed) return
     if (game.home?.active) return game.home.draw(renderer)
-    if (game.samurai) game.samurai.visible = Math.hypot(game.pos.x+217,game.pos.z+92)<45
     frameCount++
     renderer.info.reset()
     weather.update(dt, settings, scene, sound, sky)
@@ -404,6 +408,7 @@ async function main() {
       express.update(dt, sound)
       nightMonsters.update(dt, dn.isNight || missionDirector.eclipseActive, game)
       demodogs.update(dt, game.time, game)
+      ashfall.update(dt, game.time, game)
       regionalBosses.update(dt, game.time, game)
       game.abyssalActive = abyssalBoss.update(dt, game.time, game)
       game.lycagonActive = lycagon.update(dt, game.time, game)

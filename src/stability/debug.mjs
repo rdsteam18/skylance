@@ -8,6 +8,7 @@ export const DESTINATIONS = Object.freeze([
   'Showroom Fleet',
   'Train',
   'Boss Arena',
+  'Ashfall Valley',
   'Unstuck Player',
   'Your House (Village)',
   'Castle Gatehouse',
