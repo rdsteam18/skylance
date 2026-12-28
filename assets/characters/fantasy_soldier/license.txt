@@ -1,0 +1,8 @@
+Model Information:
+* title:	Fantasy Soldier
+* source:	https://sketchfab.com/3d-models/fantasy-soldier-070cf61106f0444982d4a41662468a7a
+* author:	illustros (https://sketchfab.com/illustros)
+
+Model License:
+* license type:	SKETCHFAB Standard (https://sketchfab.com/licenses)
+* requirements:	Under basic restrictions, use worldwide, on all types of media, commercially or not, and in all types of derivative works

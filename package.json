@@ -7,6 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "node scripts/build-standalone.mjs",
     "build:standalone": "node scripts/build-standalone.mjs",
+    "assets:manifest": "node scripts/generate-manifest.mjs",
     "preview": "vite preview",
     "test": "node tests/play.mjs"
   },

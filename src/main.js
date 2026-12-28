@@ -45,7 +45,10 @@ import { WorldSpatialPlanner } from './world/WorldSpatialPlanner.js'
 import { buildRailwayNetwork } from './world/RailwayBuilder.js'
 import { Village } from './world/Village.js'
 import { loadWheelerHouse } from './world/WheelerHouseLoader.js'
-import { CastleBuilder } from './world/castle/CastleBuilder.js'
+import { AssetManager } from './assets/AssetManager.js'
+import { loadUploadedAssets } from './world/UploadedAssetsLoader.js'
+import { CastleBuilder } from './world/CastleBuilder.js'
+import { installCollisions } from './physics/StaticColliderGrid.js'
 import { Wildlife as VillageWildlife } from './creatures/Wildlife.js'
 import { Survival } from './game/Survival.js'
 import { InventoryUI } from './ui/InventoryUI.js'
@@ -256,14 +259,20 @@ async function main() {
   westVillage.group.position.set(-220, westVillageBaseY, -30)
   scene.add(westVillage.group)
   loadWheelerHouse(scene, westVillage, game)
+  const assetManager = (game.assetManager = new AssetManager())
+  loadUploadedAssets(scene, game, assetManager).catch((err) =>
+    console.warn('Uploaded assets skipped:', err?.message || err),
+  )
   // Stage 1 Castle (north of the 31-house Village, clear of the Iron Rail line)
   game.castle = new CastleBuilder(scene)
+  game.castle.group.attach(castleCrown.root)
+  installCollisions(game)
   // Full 10-species Wildlife + Survival + 24-slot InventoryUI (anchored cleanly to Village origin)
   const survival = (game.survival = new Survival())
   survival.load(localStorage)
   const villageWildlife = (game.villageWildlife = new VillageWildlife(scene, {
     envMap: scene.environment,
-    ground: (lx, lz) => floorAt(-220 + lx, -30 + lz) - westVillageBaseY,
+    ground: (lx, lz) => game.surfaceHeight(-220 + lx, -30 + lz,westVillageBaseY) - westVillageBaseY,
   }))
   villageWildlife.group.position.set(-220, westVillageBaseY, -30)
   const bagUI = (game.bagUI = new InventoryUI(survival, {
@@ -521,6 +530,7 @@ async function main() {
       }
     }
     polish.update(dt, camera, game)
+    game.cam.clampGround(game)
     // Ambient day/night soundscape (crickets, distant wolf howl, dawn birds)
     game.ambientTimer -= dt
     if (game.ambientTimer <= 0 && !game.paused) {

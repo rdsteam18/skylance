@@ -1,0 +1,8 @@
+Model Information:
+* title:	Ancient Soldier
+* source:	https://sketchfab.com/3d-models/ancient-soldier-1ccfe56b7e16427fab48e9e6e9aef5f1
+* author:	illustros (https://sketchfab.com/illustros)
+
+Model License:
+* license type:	SKETCHFAB Standard (https://sketchfab.com/licenses)
+* requirements:	Under basic restrictions, use worldwide, on all types of media, commercially or not, and in all types of derivative works

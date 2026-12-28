@@ -1,0 +1,8 @@
+Model Information:
+* title:	Low poly medieval house 3
+* source:	https://sketchfab.com/3d-models/low-poly-medieval-house-3-53254a19b3fc41538b1dc777fde43cad
+* author:	assetfactory (https://sketchfab.com/assetfactory)
+
+Model License:
+* license type:	SKETCHFAB Standard (https://sketchfab.com/licenses)
+* requirements:	Under basic restrictions, use worldwide, on all types of media, commercially or not, and in all types of derivative works

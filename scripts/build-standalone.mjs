@@ -188,4 +188,8 @@ const modelsDir = resolve(root, 'models')
 if (existsSync(modelsDir)) {
   cpSync(modelsDir, resolve(root, 'dist', 'models'), { recursive: true })
 }
+const assetsDir = resolve(root, 'assets')
+if (existsSync(assetsDir)) {
+  cpSync(assetsDir, resolve(root, 'dist', 'assets'), { recursive: true })
+}
 console.log(`Built single deploy-ready ${outPath} & dist/index.html + PWA assets (${(Buffer.byteLength(html, 'utf8') / 1024 / 1024).toFixed(2)} MB)`)

@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-28T18:18:50.781Z",
+  "totalBytes": 49423130,
+  "assets": [
+    {
+      "id": "medieval_house_1",
+      "type": "building",
+      "priority": 2,
+      "minTier": "low",
+      "url": "./assets/buildings/medieval_house_1/scene.gltf",
+      "bytes": 401687,
+      "tris": 5466,
+      "contentHash": "2a104bbd256f",
+      "preload": true,
+      "skinned": false,
+      "animations": 0
+    },
+    {
+      "id": "medieval_house_3",
+      "type": "building",
+      "priority": 2,
+      "minTier": "low",
+      "url": "./assets/buildings/medieval_house_3/scene.gltf",
+      "bytes": 202162,
+      "tris": 2774,
+      "contentHash": "80551a78c13c",
+      "preload": true,
+      "skinned": false,
+      "animations": 0
+    },
+    {
+      "id": "medieval_house_5",
+      "type": "building",
+      "priority": 2,
+      "minTier": "low",
+      "url": "./assets/buildings/medieval_house_5/scene.gltf",
+      "bytes": 159875,
+      "tris": 2122,
+      "contentHash": "38f008ac8cd2",
+      "preload": true,
+      "skinned": false,
+      "animations": 0
+    },
+    {
+      "id": "ancient_soldier",
+      "type": "character_statue",
+      "priority": 3,
+      "minTier": "medium",
+      "url": "./assets/characters/ancient_soldier/scene.gltf",
+      "bytes": 13586396,
+      "tris": 321497,
+      "contentHash": "32271de5d7a8",
+      "preload": false,
+      "skinned": false,
+      "animations": 0
+    },
+    {
+      "id": "ancient_soldier_1",
+      "type": "character_statue",
+      "priority": 3,
+      "minTier": "medium",
+      "url": "./assets/characters/ancient_soldier_1/scene.gltf",
+      "bytes": 10806010,
+      "tris": 258621,
+      "contentHash": "d7c031c6fd61",
+      "preload": false,
+      "skinned": false,
+      "animations": 0
+    },
+    {
+      "id": "fantasy_soldier",
+      "type": "character_statue",
+      "priority": 3,
+      "minTier": "medium",
+      "url": "./assets/characters/fantasy_soldier/scene.gltf",
+      "bytes": 14208465,
+      "tris": 161116,
+      "contentHash": "1c79c886737f",
+      "preload": false,
+      "skinned": false,
+      "animations": 0
+    },
+    {
+      "id": "medieval_soldier",
+      "type": "character_statue",
+      "priority": 3,
+      "minTier": "medium",
+      "url": "./assets/characters/medieval_soldier/scene.gltf",
+      "bytes": 10058535,
+      "tris": 254061,
+      "contentHash": "71c696c3ff70",
+      "preload": false,
+      "skinned": false,
+      "animations": 0
+    }
+  ]
+}
