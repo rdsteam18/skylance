@@ -922,12 +922,13 @@ export class Game {
     }
     if (!this.aboard) {
       const next = pos.clone().addScaledVector(v, dt)
-      next.x = clamp(next.x, bounds.left, min(coast(next.z) + 1, bounds.right))
+      next.x = clamp(next.x, bounds.left, bounds.right)
       next.z = clamp(next.z, bounds.top, bounds.bottom)
-      const rad = ride ? 0.9 : 0.32
+      const rad = ride ? 0.9 : 0.36
       for (let b of this.blocks) {
         if (
           pos.y > b.max.y ||
+          pos.y + 1.8 < b.min.y ||
           next.x <= b.min.x - rad ||
           next.x >= b.max.x + rad ||
           next.z <= b.min.z - rad ||
@@ -936,6 +937,37 @@ export class Game {
           continue
         if (pos.x <= b.min.x - rad || pos.x >= b.max.x + rad) next.x = pos.x
         else next.z = pos.z
+      }
+      // Solid village & castle wall collision right inside movement step
+      this.westVillage?.collide?.(next, v)
+      this.castle?.collide?.(next)
+      // Solid player vs NPC cylinder collision (cannot walk through villagers/guards)
+      for (let npc of this.crowd) {
+        if (!npc.alive) continue
+        const np = npc.root.position
+        const dx = next.x - np.x,
+          dz = next.z - np.z
+        const minR = rad + 0.42
+        const d2 = dx * dx + dz * dz
+        if (d2 < minR * minR && d2 > 1e-6) {
+          const d = Math.sqrt(d2)
+          next.x = np.x + (dx / d) * minR
+          next.z = np.z + (dz / d) * minR
+        }
+      }
+      // Solid player vs parked vehicles/mounts (cannot clip through car/bike/horse)
+      for (let rObj of this.rides) {
+        if (rObj === ride) continue
+        const rp = rObj.root.position
+        const dx = next.x - rp.x,
+          dz = next.z - rp.z
+        const minR = rad + (rObj.id === 'car' ? 1.45 : 0.85)
+        const d2 = dx * dx + dz * dz
+        if (d2 < minR * minR && d2 > 1e-6) {
+          const d = Math.sqrt(d2)
+          next.x = rp.x + (dx / d) * minR
+          next.z = rp.z + (dz / d) * minR
+        }
       }
       for (let it of this.fx.items) {
         if (it.broken || distance(it.p.position, next) > rad + 0.64 || pos.y > it.bounds.max.y) continue
@@ -953,14 +985,14 @@ export class Game {
     const WATER_LEVEL = -1.65
     const groundY = this.aboard ? 4.278 : floorAt(pos.x, pos.z) + 0.065
     const waterDepth = this.aboard ? 0 : WATER_LEVEL - groundY
-    a.wading = !this.aboard && waterDepth > 0.15 && waterDepth < 1.05
-    a.swimming = !this.aboard && !ride && waterDepth >= 1.05
+    a.wading = !this.aboard && waterDepth > 0.1 && waterDepth < 0.45
+    a.swimming = !this.aboard && !ride && waterDepth >= 0.45
     // Slow movement in shallows & stall cars/bikes in deep water
     if (a.wading && !ride && mag > 0.1) {
       a.speed *= 0.96
       if (Math.random() < 0.35) this.vfx?.emitSplash?.(pos, 2)
     }
-    if (ride && ride.id !== 'horse' && waterDepth > 0.9) {
+    if (ride && ride.id !== 'horse' && waterDepth > 0.75) {
       a.speed *= 0.88
       if (Math.random() < 0.3) this.vfx?.emitSteam?.(pos, 1)
       if (!this.floodWarned || this.time - this.floodWarned > 4) {
@@ -969,8 +1001,8 @@ export class Game {
       }
     }
     const y0 = a.swimming
-      ? WATER_LEVEL - 0.52 + sin(this.time * 2.5) * 0.08
-      : ride && ride.id === 'horse' && waterDepth > 0.85
+      ? WATER_LEVEL - 0.58 + sin(this.time * 2.5) * 0.08
+      : ride && ride.id === 'horse' && waterDepth > 0.65
         ? WATER_LEVEL - 0.38 + sin(this.time * 2.2) * 0.06
         : groundY
     if (a.swimming && Math.abs(a.speed) > 0.5 && Math.random() < 0.38) {
@@ -1198,6 +1230,28 @@ export class Game {
       if (c.knock.lengthSq() > 0.01) {
         p.addScaledVector(c.knock, dt)
         c.knock.multiplyScalar(Math.exp(-dt * 8))
+      }
+      // Keep NPCs from walking straight through walls/buildings/stalls
+      for (let b of this.blocks) {
+        const rN = 0.42
+        if (
+          p.y > b.max.y ||
+          p.y + 1.8 < b.min.y ||
+          p.x <= b.min.x - rN ||
+          p.x >= b.max.x + rN ||
+          p.z <= b.min.z - rN ||
+          p.z >= b.max.z + rN
+        )
+          continue
+        const dl = p.x - (b.min.x - rN),
+          dr = b.max.x + rN - p.x,
+          dn = p.z - (b.min.z - rN),
+          df = b.max.z + rN - p.z
+        const m = Math.min(dl, dr, dn, df)
+        if (m === dl) p.x = b.min.x - rN
+        else if (m === dr) p.x = b.max.x + rN
+        else if (m === dn) p.z = b.min.z - rN
+        else p.z = b.max.z + rN
       }
       const dPlayer = distance(p, pos)
       // High-speed vehicle / horse trampling knockback on NPCs
