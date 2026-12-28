@@ -55,8 +55,22 @@ export class Village {
     return mesh;
   }
 
-  groundAt(x, z, feet) { return groundAt(this.world, x, z, feet); }
-  collide(pos, vel) { collide(this.world, pos, vel); }
+  groundAt(x, z, feet) {
+    const ox = this.group.position.x, oy = this.group.position.y, oz = this.group.position.z;
+    const lx = x - ox, lz = z - oz;
+    if (Math.abs(lx) > 92 || Math.abs(lz) > 92) return -Infinity;
+    return groundAt(this.world, lx, lz, feet - oy) + oy;
+  }
+  collide(pos, vel) {
+    const ox = this.group.position.x, oy = this.group.position.y, oz = this.group.position.z;
+    const lx = pos.x - ox, ly = pos.y - oy, lz = pos.z - oz;
+    if (Math.abs(lx) > 94 || Math.abs(lz) > 94) return;
+    const local = { x: lx, y: ly, z: lz };
+    collide(this.world, local, vel);
+    pos.x = local.x + ox;
+    pos.y = local.y + oy;
+    pos.z = local.z + oz;
+  }
   rayDistance(o, dir, max) { return rayDistance(this.world, o.x, o.y, o.z, dir.x, dir.y, dir.z, max); }
 
   update(dt, player) {

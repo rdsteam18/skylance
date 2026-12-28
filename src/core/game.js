@@ -1048,7 +1048,8 @@ export class Game {
       pos.copy(next)
     }
     const WATER_LEVEL = -1.65
-    const groundY = this.aboard ? 4.278 : floorAt(pos.x, pos.z) + 0.065
+    const vFloor = this.westVillage?.groundAt?.(pos.x, pos.z, pos.y) ?? -Infinity
+    const groundY = this.aboard ? 4.278 : max(floorAt(pos.x, pos.z) + 0.065, vFloor)
     const waterDepth = this.aboard ? 0 : WATER_LEVEL - groundY
     a.wading = !this.aboard && waterDepth > 0.1 && waterDepth < 0.45
     a.swimming = !this.aboard && !ride && waterDepth >= 0.45
