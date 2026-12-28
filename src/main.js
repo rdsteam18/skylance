@@ -340,10 +340,11 @@ async function main() {
     pose()
     wire.sync()
     vfx.update(dt, weather.wind * 0.4, weather.wind * 0.12)
+    let dn = null
     if (!game.paused) {
       villages.update(dt, game.pos); frontier.update()
       express.update(dt, sound)
-      const dn = dayNight.update(dt, camera.position, settings, game)
+      dn = dayNight.update(dt, camera.position, settings, game)
       wildlife.update(dt, game.time, game.pos, game)
       nightMonsters.update(dt, dn.isNight || missionDirector.eclipseActive, game)
       regionalBosses.update(dt, game.time, game)
@@ -431,7 +432,7 @@ async function main() {
     game.ambientTimer -= dt
     if (game.ambientTimer <= 0 && !game.paused) {
       game.ambientTimer = 6 + Math.random() * 8
-      if (dn.isNight) sound.play(Math.random() > 0.22 ? 'cricket' : 'howl')
+      if (dn?.isNight) sound.play(Math.random() > 0.22 ? 'cricket' : 'howl')
       else if (dayNight.hour >= 5.5 && dayNight.hour < 9) sound.play('bird')
     }
     ragdolls.update(dt)
