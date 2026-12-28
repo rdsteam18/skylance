@@ -30,6 +30,8 @@ import { LootFoodSystem } from './entities/LootFoodSystem.js'
 import { buildRegionalVillages } from './world/VillageArchitect.js'
 import { PassengerTrainSystem } from './entities/PassengerTrainSystem.js'
 import { buildHeroTrees } from './world/TreeGenerator.js'
+import { WorldSpatialPlanner } from './world/WorldSpatialPlanner.js'
+import { buildRailwayNetwork } from './world/RailwayBuilder.js'
 import { Village } from './world/Village.js'
 import { CastleBuilder } from './world/castle/CastleBuilder.js'
 import { Wildlife as VillageWildlife } from './creatures/Wildlife.js'
@@ -175,6 +177,8 @@ async function main() {
   for (const h of game.houses) game.loot.addChest(h.chestSpawn)
   // Second scheduled Passenger Express Train ("The Frontier Line") + multi-species alpha-cutout trees
   const express = (game.express = new PassengerTrainSystem(scene))
+  game.spatialPlanner = new WorldSpatialPlanner()
+  buildRailwayNetwork(scene)
   buildHeroTrees(scene)
   const arenas = buildRegionalArenas(scene)
   game.eclipseMonoliths = arenas.monoliths

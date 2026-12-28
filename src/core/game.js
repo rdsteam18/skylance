@@ -291,6 +291,10 @@ export class Game {
     location.reload()
   }
   teleport(name) {
+    if (name === 'Unstuck Player') {
+      this.unstuck()
+      return
+    }
     if (name === 'Castle Gatehouse') {
       this.panel = ''
       this.view = 'play'
@@ -418,6 +422,10 @@ export class Game {
     }
     if (k === 'KeyM') {
       this.menu('map')
+      return
+    }
+    if (k === 'KeyU') {
+      this.unstuck()
       return
     }
     if (k === 'KeyV') {
@@ -602,6 +610,26 @@ export class Game {
         this.say(npc.role === 'guard' ? 'Outpost guard defeated.' : 'Wanted level increased!')
       }
     }
+  }
+  unstuck() {
+    this.pos.y = Math.max(this.pos.y + 1.5, floorAt(this.pos.x, this.pos.z) + 1.2)
+    this.vy = 0
+    this.a.air = false
+    for (const b of this.blocks) {
+      if (
+        this.pos.x > b.min.x - 0.5 &&
+        this.pos.x < b.max.x + 0.5 &&
+        this.pos.z > b.min.z - 0.5 &&
+        this.pos.z < b.max.z + 0.5
+      ) {
+        this.pos.x = b.max.x + 1.6
+        this.pos.z = b.max.z + 1.6
+        break
+      }
+    }
+    this.pos.y = floorAt(this.pos.x, this.pos.z) + 0.25
+    this.cam.snap = true
+    this.say('Unstuck! Moved safely to open ground.', 2.5)
   }
   damageMonoliths(pos, range, dmg) {
     for (const m of this.eclipseMonoliths || []) {
@@ -944,10 +972,11 @@ export class Game {
       const next = pos.clone().addScaledVector(v, dt)
       next.x = clamp(next.x, bounds.left, bounds.right)
       next.z = clamp(next.z, bounds.top, bounds.bottom)
-      const rad = ride ? 0.9 : 0.36
+      const rad = ride ? 0.9 : 0.42
+      const STEP_H = 0.55
       for (let b of this.blocks) {
         if (
-          pos.y > b.max.y ||
+          pos.y + STEP_H >= b.max.y ||
           pos.y + 1.8 < b.min.y ||
           next.x <= b.min.x - rad ||
           next.x >= b.max.x + rad ||
@@ -955,8 +984,20 @@ export class Game {
           next.z >= b.max.z + rad
         )
           continue
-        if (pos.x <= b.min.x - rad || pos.x >= b.max.x + rad) next.x = pos.x
-        else next.z = pos.z
+        // Smooth radial capsule push-out / sliding (never snags on corners!)
+        const cx = clamp(next.x, b.min.x, b.max.x)
+        const cz = clamp(next.z, b.min.z, b.max.z)
+        const dx = next.x - cx,
+          dz = next.z - cz
+        const d2 = dx * dx + dz * dz
+        if (d2 > 1e-6 && d2 < rad * rad) {
+          const d = Math.sqrt(d2)
+          next.x = cx + (dx / d) * rad
+          next.z = cz + (dz / d) * rad
+        } else if (d2 <= 1e-6) {
+          if (pos.x <= b.min.x - rad || pos.x >= b.max.x + rad) next.x = pos.x
+          else next.z = pos.z
+        }
       }
       // Solid village & castle wall collision right inside movement step
       this.westVillage?.collide?.(next, v)
@@ -1272,6 +1313,17 @@ export class Game {
         else if (m === dr) p.x = b.max.x + rN
         else if (m === dn) p.z = b.min.z - rN
         else p.z = b.max.z + rN
+      }
+      // Keep NPCs from phasing through moving train carriages
+      for (const car of this.train?.cars || []) {
+        const cp = car.root.position
+        const dx = p.x - cp.x,
+          dz = p.z - cp.z
+        const d = Math.hypot(dx, dz)
+        if (d < 3.6 && d > 0.01) {
+          p.x = cp.x + (dx / d) * 3.8
+          p.z = cp.z + (dz / d) * 3.8
+        }
       }
       const dPlayer = distance(p, pos)
       // High-speed vehicle / horse trampling knockback on NPCs

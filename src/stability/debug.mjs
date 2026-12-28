@@ -7,6 +7,7 @@ export const DESTINATIONS = Object.freeze([
   'Highway',
   'Train',
   'Boss Arena',
+  'Unstuck Player',
   'Your House (Village)',
   'Castle Gatehouse',
   'Act 2: Aetherwind',
