@@ -30,6 +30,10 @@ import { LootFoodSystem } from './entities/LootFoodSystem.js'
 import { buildRegionalVillages } from './world/VillageArchitect.js'
 import { PassengerTrainSystem } from './entities/PassengerTrainSystem.js'
 import { buildHeroTrees } from './world/TreeGenerator.js'
+import { buildVehicleFleet } from './entities/VehicleFleet.js'
+import { buildVehicleRoadPolish } from './shaders/VehicleRoadPolish.js'
+import { buildVehicleScenicStrip } from './world/VehicleScenicStrip.js'
+import { road as roadX } from './world/layout.js'
 import { WorldSpatialPlanner } from './world/WorldSpatialPlanner.js'
 import { buildRailwayNetwork } from './world/RailwayBuilder.js'
 import { Village } from './world/Village.js'
@@ -185,6 +189,11 @@ async function main() {
   game.spatialPlanner.addRailCurve?.(express.curve, 180)
   buildRailwayNetwork(scene, express.curve)
   buildHeroTrees(scene)
+  // AAA Vehicle Fleet, Weathered Wet Asphalt, God-Rays, Exhaust Smoke & Layered Scenic Highway (3 subagents)
+  const vehicleFleet = (game.vehicleFleet = buildVehicleFleet(scene, { roadX, groundY: floorAt }))
+  const roadPolish = (game.roadPolish = buildVehicleRoadPolish(scene, { roadX, groundY: floorAt }))
+  const scenicStrip = (game.scenicStrip = buildVehicleScenicStrip(scene, { roadX, groundY: floorAt }))
+  const showroomExhaustPos = vehicleFleet.vehicles.map((v) => v.group.position)
   const arenas = buildRegionalArenas(scene)
   game.eclipseMonoliths = arenas.monoliths
   const dayNight = (game.dayNight = new DayNightCycle(scene))
@@ -352,6 +361,9 @@ async function main() {
       game.lycagonActive = lycagon.update(dt, game.time, game)
       missionDirector.update(dt, game)
       worldFX.update(dt, game.time, dn.nightFactor, game.pos)
+      vehicleFleet.update(dt, game.time, settings.rain)
+      roadPolish.update(dt, game.time, settings.rain, showroomExhaustPos)
+      scenicStrip.update(dt, camera.position)
       westVillage.update(dt, game.pos)
       villageWildlife.update(dt, game.pos, game.time, (id, n) => {
         const left = survival.pickup(id, n)

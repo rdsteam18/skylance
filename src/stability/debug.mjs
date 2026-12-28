@@ -5,6 +5,7 @@ export const DESTINATIONS = Object.freeze([
   'Outpost',
   'Stables',
   'Highway',
+  'Showroom Fleet',
   'Train',
   'Boss Arena',
   'Unstuck Player',

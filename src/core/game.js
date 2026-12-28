@@ -297,6 +297,19 @@ export class Game {
     location.reload()
   }
   teleport(name) {
+    if (name === 'Showroom Fleet') {
+      this.panel = ''
+      this.view = 'play'
+      this.ride = null
+      this.boarding = null
+      const dest = V(4, floorAt(4, -52) + 0.35, -52)
+      this.state.relocate(dest)
+      this.pos.copy(dest)
+      this.yaw = this.input.yaw = -0.65
+      this.cam.snap = true
+      this.say('AAA Showroom Fleet: Widebody V10, 4×4 Expedition SUV & Frontier Pickup!', 4.5)
+      return
+    }
     if (name === 'Unstuck Player') {
       this.unstuck()
       return
