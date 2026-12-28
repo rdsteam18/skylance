@@ -1,7 +1,15 @@
 import { BoxGeometry, SphereGeometry, MeshBasicMaterial, Mesh, Vector3 } from 'three'
 import { disposeObject } from './dispose.mjs'
 
-export const DESTINATIONS = Object.freeze(['Outpost', 'Stables', 'Highway', 'Train', 'Boss Arena'])
+export const DESTINATIONS = Object.freeze([
+  'Outpost',
+  'Stables',
+  'Highway',
+  'Train',
+  'Boss Arena',
+  'Act 2: Aetherwind',
+  'Act 2: Sea Shrine Boss',
+])
 
 // Sources are actual collision meshes, THREE.Box3 or THREE.Sphere instances.
 // The provider can change as chunks load or destructibles break apart.

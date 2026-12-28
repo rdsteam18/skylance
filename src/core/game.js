@@ -178,6 +178,7 @@ export class Game {
   }
   get goal() {
     if (this.race) return this.race.target
+    if (this.missionDirector?.act === 2 && this.missionDirector.target) return this.missionDirector.target
     if (this.step === 0) return this.rides[0].root.position
     if (this.step === 1) return this.rides[1].root.position
     if (this.step === 2) return ramp
@@ -246,6 +247,9 @@ export class Game {
       hp: this.hp,
       food: this.loot?.foodCount ?? 2,
       looted: this.loot ? [...this.loot.lootedIds] : [],
+      parts: this.parts,
+      upgrades: this.upgrades,
+      mission: this.missionDirector?.serialize?.() || null,
       settings: this.settings,
     }
     try {
@@ -286,6 +290,22 @@ export class Game {
     location.reload()
   }
   teleport(name) {
+    if (name === 'Act 2: Aetherwind') {
+      this.panel = ''
+      this.view = 'play'
+      this.ride = null
+      this.boarding = null
+      this.missionDirector?.jumpTo?.(1, this)
+      return
+    }
+    if (name === 'Act 2: Sea Shrine Boss') {
+      this.panel = ''
+      this.view = 'play'
+      this.ride = null
+      this.boarding = null
+      this.missionDirector?.jumpTo?.(4, this)
+      return
+    }
     const dest = { Outpost: spawn, Stables: stable, Highway: garage, Train: ramp, 'Boss Arena': arena }[
       name
     ].clone()
@@ -427,6 +447,7 @@ export class Game {
     for (let it of this.fx.items) if (!it.broken && distance(it.p.position, this.pos) < spec.range) this.break(it)
     this.nightMonsters?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.knockback, this)
     this.regionalBosses?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.stagger, this)
+    this.abyssalBoss?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.stagger, this)
   }
   attack() {
     const { a, pos, fx } = this
@@ -453,6 +474,7 @@ export class Game {
     const hitDmg = [18, 28, 16][a.kit] + a.souls * 4 + (this.upgrades?.blade || 0) * 6
     this.nightMonsters?.damageNearby?.(pos, range, hitDmg, 8.5, this)
     this.regionalBosses?.damageNearby?.(pos, range, hitDmg, 18, this)
+    this.abyssalBoss?.damageNearby?.(pos, range, hitDmg, 22, this)
     // Combat interaction with living NPCs & Outpost Guards
     for (let npc of this.crowd) {
       if (!npc.alive || distance(npc.root.position, pos) > range + 1.2) continue

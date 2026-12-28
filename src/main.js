@@ -34,6 +34,8 @@ import { DayNightCycle } from './shaders/DayNightCycle.js'
 import { WildlifeSystem } from './entities/WildlifeSystem.js'
 import { NightMonsterSystem } from './entities/NightMonsterSystem.js'
 import { RegionalBossSystem } from './entities/RegionalBossSystem.js'
+import { BossSystem } from './entities/BossSystem.js'
+import { MissionDirector } from './story/MissionDirector.js'
 import { CombatPolish } from './entities/CombatPolish.js'
 import { buildWorldInteractions } from './world/WorldInteractions.js'
 import { ocean } from './shaders/water.js'
@@ -171,6 +173,8 @@ async function main() {
   const wildlife = (game.wildlife = new WildlifeSystem(scene))
   const nightMonsters = (game.nightMonsters = new NightMonsterSystem(scene))
   const regionalBosses = (game.regionalBosses = new RegionalBossSystem(scene))
+  const abyssalBoss = (game.abyssalBoss = new BossSystem(scene))
+  const missionDirector = (game.missionDirector = new MissionDirector(saved?.mission))
   const polish = (game.polish = new CombatPolish(scene))
   const worldFX = (game.worldFX = buildWorldInteractions(scene))
   // Always ensure golden-hour PMREM environment shine is bound on startup
@@ -218,6 +222,8 @@ async function main() {
     wildlife.update(dt, game.time, game.pos)
     nightMonsters.update(dt, dn.isNight, game)
     regionalBosses.update(dt, game.time, game)
+    game.abyssalActive = abyssalBoss.update(dt, game.time, game)
+    missionDirector.update(dt, game)
     worldFX.update(dt, game.time, dn.nightFactor, game.pos)
     polish.update(dt, camera, game)
     // Ambient day/night soundscape (crickets, distant wolf howl, dawn birds)

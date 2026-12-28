@@ -283,12 +283,19 @@ export function hud(game, quality, debug) {
     $('energy').style.width = game.stamina + '%'
     $('region').textContent = game.region
     $('tip').textContent = game.dialogue
-    $('objective').textContent = game.objective
+    const qTitle = document.querySelector('#quest h2')
+    if (qTitle && game.missionDirector) qTitle.textContent = game.missionDirector.title
+    $('objective').textContent =
+      game.missionDirector?.act === 2 && !game.race ? game.missionDirector.objective : game.objective
     $('questkind').textContent = game.race
       ? 'SIDE ACTIVITY'
-      : game.step === 4
-        ? 'COMPLETED'
-        : 'MAIN QUEST'
+      : game.missionDirector?.act === 2
+        ? game.missionDirector.act2Step >= 5
+          ? 'ACT 2 COMPLETE'
+          : 'MAIN STORY · ACT 2'
+        : game.step === 4
+          ? 'COMPLETED'
+          : 'MAIN QUEST'
     if ($('steps').dataset.n !== String(game.step)) {
       $('steps').innerHTML = Array.from(
         { length: 4 },
@@ -305,11 +312,18 @@ export function hud(game, quality, debug) {
     $('speed').querySelector('b').textContent = ['car', 'bike'].includes(a.mount)
       ? 'G' + (1 + Math.floor(Math.abs(a.speed) / 7))
       : a.mount || ''
+    const aBoss = game.abyssalActive ? game.abyssalBoss : null
     const rBoss = game.regionalBosses?.activeBoss
-    const shownBoss = foe || rBoss
+    const shownBoss = foe || aBoss || rBoss
     $('boss').hidden = !shownBoss
     if (shownBoss) {
-      $('enemy').textContent = rBoss ? rBoss.name : foe.elite ? 'ASHEN RONIN' : 'TOMBGUARD COLOSSUS'
+      $('enemy').textContent = aBoss
+        ? aBoss.name
+        : rBoss
+          ? rBoss.name
+          : foe.elite
+            ? 'ASHEN RONIN'
+            : 'TOMBGUARD COLOSSUS'
       $('health').style.width = (shownBoss.hp / shownBoss.max) * 100 + '%'
       $('stagger').style.width = shownBoss.stagger + '%'
       $('warning').textContent =
