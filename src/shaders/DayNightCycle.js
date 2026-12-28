@@ -86,7 +86,7 @@ export class DayNightCycle {
     else if (this.hour >= 4.5 && this.hour < 6.5) nightFactor = 1 - (this.hour - 4.5) / 2
 
     this.starMat.opacity = nightFactor * 0.9
-    this.stars.visible = nightFactor > 0.02 || !!game?.missionDirector?.eclipseActive
+    this.stars.visible = true
     if (game?.missionDirector?.eclipseActive) {
       this.moonLight.color.setHex(0xd946ef)
       this.moonLight.intensity = 1.25

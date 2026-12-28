@@ -170,10 +170,9 @@ export function buildEnterableHouse(scene, blocks, x, z, angle = 0, id = 'house_
     }
   }
 
-  // Hearth PointLight only on ground-level rooms (shared carefully to stay light on GPU)
-  const hearthLight = new T.PointLight(0xffa445, 0, 10)
-  hearthLight.position.set(-W * 0.25, 1.3, -D * 0.2)
-  interiorGroup.add(hearthLight)
+  // Keep interior lighting purely emissive (zero per-house PointLights -> prevents Three.js
+  // NUM_POINT_LIGHTS shader recompiles / black-screen blinking when crossing 35m house culling!)
+  const hearthLight = null
 
   // World-space door collider & solid wall AABBs (also draws exact building footprints on Tactical Map!)
   const addBox = (lx, lz, w, d, h = H) => {

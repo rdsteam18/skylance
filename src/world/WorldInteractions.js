@@ -56,10 +56,7 @@ export function buildWorldInteractions(scene) {
       const bulb = new T.Mesh(new T.BoxGeometry(0.32, 0.42, 0.32), bulbMat)
       bulb.position.y = 3.15
       g.add(bulb)
-      const light = new T.PointLight(0xffbe5c, 0, 14)
-      light.position.set(0, 3.2, 0)
-      g.add(light)
-      lanterns.push({ bulbMat, light })
+      lanterns.push({ bulbMat, light: null })
     }
   }
 
@@ -96,7 +93,7 @@ export function buildWorldInteractions(scene) {
       // Auto-toggle village lanterns at dusk (19:00) & dawn (06:00)
       for (const l of lanterns) {
         l.bulbMat.emissiveIntensity = 0.15 + nightFactor * 3.4
-        l.light.intensity = nightFactor * 2.2
+        if (l.light) l.light.intensity = nightFactor * 2.2
       }
       // Keep warm glow near Kestrel at night
       playerTorch.position.set(playerPos.x, playerPos.y + 1.8, playerPos.z)
