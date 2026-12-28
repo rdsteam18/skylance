@@ -249,6 +249,7 @@ export function buildRegionalVillages(scene, blocks) {
 
   return {
     houses,
+    cratePositions,
     stations: VILLAGE_STATIONS,
     update(dt, playerPos = null) {
       for (const p of animProps) {

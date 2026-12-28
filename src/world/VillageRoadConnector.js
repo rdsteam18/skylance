@@ -163,9 +163,9 @@ function createRoadDefinitions() {
       points: [
         [-220, -30],
         [-214, -62],
-        [-224, -96],
+        [-235, -96],
         [-218, -126],
-        [-220, -152],
+        [-220, -149],
       ],
     },
   ]
@@ -561,5 +561,5 @@ export function buildVillageRoadConnector(scene, { groundY = (x, z) => 0 } = {})
     for (let i = 0; i < materials.length; i++) materials[i].dispose()
   }
 
-  return { root, update, dispose }
+  return { root, update, dispose, slabTransforms, curbTransforms, mileTransforms, lanternTransforms }
 }
