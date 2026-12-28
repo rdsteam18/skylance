@@ -54,6 +54,7 @@ import { buildRegionalArenas } from './world/WorldExpansion.js'
 import { DayNightCycle } from './shaders/DayNightCycle.js'
 import { WildlifeSystem } from './entities/WildlifeSystem.js'
 import { NightMonsterSystem } from './entities/NightMonsterSystem.js'
+import { DemodogMonsterSystem } from './entities/DemodogMonsterSystem.js'
 import { RegionalBossSystem } from './entities/RegionalBossSystem.js'
 import { BossSystem, LycagonBoss } from './entities/BossSystem.js'
 import { MissionDirector } from './story/MissionDirector.js'
@@ -240,6 +241,7 @@ async function main() {
   const shopModal = (game.shopModal = new ShopModal(economy, game))
   const combatRegistry = (game.combatRegistry = new CombatTargetRegistry())
   registerWorldActors(combatRegistry, game)
+  const demodogs = (game.demodogs = new DemodogMonsterSystem(scene, game))
   const fpView = (game.fpView = new FirstPersonView(camera))
   const gridInv = (game.gridInv = new InventoryGridModal(game))
   const polish = (game.polish = new CombatPolish(scene))
@@ -399,6 +401,7 @@ async function main() {
       dn = dayNight.update(dt, camera.position, settings, game)
       express.update(dt, sound)
       nightMonsters.update(dt, dn.isNight || missionDirector.eclipseActive, game)
+      demodogs.update(dt, game.time, game)
       regionalBosses.update(dt, game.time, game)
       game.abyssalActive = abyssalBoss.update(dt, game.time, game)
       game.lycagonActive = lycagon.update(dt, game.time, game)
