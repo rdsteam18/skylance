@@ -117,11 +117,12 @@ export function installCollisions(game){
   for (const [x, z, yaw, y] of game.villages?.cratePositions || [])
     grid.box(x, y ?? floorAt(x, z), z, 0.95, 0.85, 0.95, yaw)
   for (const house of game.houses || []) {
-    const {worldPos:p,root,interiorGroup}=house
-    root.updateWorldMatrix(true,true)
-    const [W,D]=house.footprint
-    grid.slab(p.x,p.y+.17,p.z,W,D,root.rotation.y)
-    for(const m of interiorGroup.children){
+    const { worldPos: p, root, interiorGroup } = house || {}
+    if (!p || !root) continue
+    root.updateWorldMatrix(true, true)
+    const [W, D] = Array.isArray(house.footprint) ? house.footprint : [6.4, 6.4]
+    grid.slab(p.x, p.y + 0.17, p.z, W, D, root.rotation.y)
+    for (const m of interiorGroup?.children || []) {
       if(!m.isMesh||m.geometry.type!=='BoxGeometry')continue
       const b=new T.Box3().setFromObject(m)
       if(m.userData.tread)grid.slab((b.min.x+b.max.x)/2,b.max.y,(b.min.z+b.max.z)/2,b.max.x-b.min.x,b.max.z-b.min.z)

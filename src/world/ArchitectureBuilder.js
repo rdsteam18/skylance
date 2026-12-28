@@ -97,8 +97,8 @@ export function buildEnterableHouse(scene, blocks, x, z, angle = 0, id = 'house_
     D = spec.D,
     H = spec.H,
     WT = 0.28,
-    doorW = 1.45,
-    doorH = 2.35
+    doorW = 2.25,
+    doorH = 2.85
   const plaster = theme?.plaster ?? spec.plaster
   const roofCol = theme?.roof ?? spec.roof
   const timber = theme?.trim ?? spec.trim
@@ -240,7 +240,8 @@ export function buildEnterableHouse(scene, blocks, x, z, angle = 0, id = 'house_
   const doorPivot = group(root, -doorW * 0.5 + 0.05, 0.17, D * 0.5)
   const { geo, mat } = getDoorAsset()
   const doorMesh = new T.Mesh(geo, mat)
-  doorMesh.position.set(0.675, 1.135, 0)
+  doorMesh.scale.set((doorW-.1)/1.35,(doorH-.19)/2.27,1)
+  doorMesh.position.set((doorW-.1)/2,(doorH-.19)/2,0)
   doorMesh.castShadow = doorMesh.receiveShadow = true
   doorPivot.add(doorMesh)
   box(doorPivot, gold, doorW - 0.26, 1.05, 0.09, 0.07, 0.16, 0.07)
@@ -252,7 +253,7 @@ export function buildEnterableHouse(scene, blocks, x, z, angle = 0, id = 'house_
   const rugX = isPartitioned ? W * 0.18 : 0.2
   box(interiorGroup, rugCol, rugX, 0.18, 0.55, 2.5, 0.025, 1.8)
   // Dining table & 2 fully grounded chairs (with legs!)
-  const tx = spec.floors === 2 ? 0.5 : isPartitioned ? W * 0.22 : W * 0.2
+  const tx = spec.floors === 2 ? 1.65 : isPartitioned ? W * 0.22 : W * 0.2
   const tz = 0.65
   box(interiorGroup, timber, tx, 0.82, tz, 1.45, 0.09, 0.9)
   for (const lx of [-0.58, 0.58]) {
@@ -294,10 +295,10 @@ export function buildEnterableHouse(scene, blocks, x, z, angle = 0, id = 'house_
   if (spec.floors === 2) {
     const landDepth = D * 0.5 + 0.25 - 0.14
     const landZ = -D * 0.5 + 0.14 + landDepth * 0.5
-    box(interiorGroup, plank, 0, 3.02, landZ, W - 0.4, 0.18, landDepth)
+    box(interiorGroup, plank, 0, 3.02, landZ, W - 0.4, 0.18, landDepth).userData.tread=true
     const stairX = W * 0.5 - 0.85
     for (let st = 0; st < 9; st++) {
-      box(interiorGroup, plank, stairX, 0.31 + st * 0.31, 2.55 - st * 0.29, 1.22, 0.16, 0.34)
+      box(interiorGroup, plank, stairX, 0.31 + st * 0.31, 2.55 - st * 0.29, 1.22, 0.16, 0.34).userData.tread=true
     }
   }
 
@@ -332,6 +333,7 @@ export function buildEnterableHouse(scene, blocks, x, z, angle = 0, id = 'house_
     id,
     blueprint,
     root,
+    footprint:[W,D],
     worldPos,
     interiorGroup,
     hearthLight,
