@@ -1180,3 +1180,70 @@ aside button:not(.close) {
     max-height: 70vh;
   }
 }
+
+/* Mobile True Fullscreen, Notch Safe-Areas & Unobstructed Landscape View */
+html,
+body,
+#game,
+#ui,
+#hud {
+  width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  overscroll-behavior: none;
+}
+#hud {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+@media (max-width: 960px), (max-height: 540px) {
+  :root {
+    --pad: max(12px, env(safe-area-inset-left));
+  }
+  #identity {
+    top: max(10px, env(safe-area-inset-top));
+    width: clamp(190px, 34vw, 250px);
+    gap: 8px;
+  }
+  .crest {
+    width: 40px;
+    height: 40px;
+  }
+  .crest svg {
+    width: 34px;
+    height: 34px;
+  }
+  #quest {
+    top: 66px;
+    width: 220px;
+    padding: 7px 11px 9px;
+  }
+  #quest h2 {
+    font-size: 18px;
+    margin: 2px 0 4px;
+  }
+  #compass {
+    top: max(6px, env(safe-area-inset-top));
+    width: min(44vw, 300px);
+  }
+  #clock {
+    top: max(10px, env(safe-area-inset-top));
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  #weaponBar {
+    bottom: 92px;
+    right: max(10px, env(safe-area-inset-right));
+    transform: scale(0.9);
+    transform-origin: right bottom;
+  }
+  #radar {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    left: max(10px, env(safe-area-inset-left));
+    width: clamp(104px, 16vw, 138px);
+  }
+  #skills {
+    display: none;
+  }
+}

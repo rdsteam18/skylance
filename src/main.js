@@ -221,6 +221,19 @@ async function main() {
   input.yaw = game.yaw
   const draw = hud(game, () => gfx.apply(), debug)
   addEventListener('resize', gfx.resize)
+  // Auto-request landscape fullscreen on first touch on mobile devices
+  if (touch) {
+    const enterMobileFS = () => {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement
+          .requestFullscreen({ navigationUI: 'hide' })
+          .then(() => screen.orientation?.lock?.('landscape').catch(() => {}))
+          .catch(() => {})
+      }
+      setTimeout(gfx.resize, 250)
+    }
+    canvas.addEventListener('pointerdown', enterMobileFS, { once: true })
+  }
   addEventListener('pagehide', () => game.save())
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
