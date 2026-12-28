@@ -359,16 +359,34 @@ export function traffic(scene) {
 }
 export function villagers(scene) {
   const roles = [
+    // Firstia Grand Town (Plaza, Market, Residential, Station, Blacksmith)
     { role: 'guard', seed: 101, hp: 90, z: 74, x: -3.8, traits: { female: false, top: 0x1e3c4d, bottom: 0x1a2029, outfit: 'jacket', build: 'athletic' } },
     { role: 'guard', seed: 102, hp: 90, z: 54, x: 4.1, traits: { female: false, top: 0x1e3c4d, bottom: 0x1a2029, outfit: 'jacket', build: 'athletic' } },
     { role: 'guard', seed: 103, hp: 90, z: -60, x: -5.2, traits: { female: false, top: 0x1e3c4d, bottom: 0x1a2029, outfit: 'jacket', build: 'athletic' } },
+    { role: 'guard', seed: 104, hp: 90, z: 102, x: -2.4, traits: { female: false, top: 0x1e3c4d, bottom: 0x1a2029, outfit: 'jacket', build: 'athletic' } },
     { role: 'merchant', seed: 204, hp: 40, z: 68, x: -4.2, traits: { top: 0xb06a2c, outfit: 'kurta' } },
     { role: 'merchant', seed: 205, hp: 40, z: 84, x: 4.4, traits: { top: 0x3f6b4a, outfit: 'shirt' } },
+    { role: 'merchant', seed: 206, hp: 40, z: 58, x: -22.5, traits: { top: 0xc44536, outfit: 'kurta' } },
+    { role: 'merchant', seed: 207, hp: 40, z: 78, x: -22.5, traits: { top: 0x2d6e9b, outfit: 'shirt' } },
     { role: 'worker', seed: 306, hp: 45, z: 71, x: 7.4, traits: { top: 0x2f5d8c, outfit: 'tshirt' } },
+    { role: 'worker', seed: 307, hp: 45, z: 76, x: 22.0, traits: { top: 0x5c3c28, outfit: 'tshirt' } },
     { role: 'hunter', seed: 407, hp: 70, z: 46, x: -2.8, traits: { top: 0x8c2f39, outfit: 'jacket', build: 'athletic' } },
     { role: 'villager', seed: 508, hp: 35, z: 94, x: -3.4, traits: { female: true, outfit: 'kurta' } },
     { role: 'villager', seed: 509, hp: 35, z: 62, x: 3.9, traits: { female: true, outfit: 'shirt' } },
+    { role: 'villager', seed: 510, hp: 35, z: 72, x: -16.5, traits: { female: true, top: 0xd49a2a, outfit: 'kurta' } },
+    { role: 'villager', seed: 511, hp: 35, z: 64, x: -12.0, traits: { female: false, top: 0x5a7d4a, outfit: 'shirt' } },
+    { role: 'villager', seed: 512, hp: 35, z: 88, x: 24.5, traits: { female: true, top: 0x7b4c8c, outfit: 'kurta' } },
+    { role: 'villager', seed: 513, hp: 35, z: 100, x: 14.0, traits: { female: false, top: 0x6b5b4c, outfit: 'tshirt' } },
     { role: 'worker', seed: 610, hp: 45, z: -66, x: -6.5, traits: { top: 0x50507a, outfit: 'shirt' } },
+    // Aetherwind Timber Mill
+    { role: 'worker', seed: 701, hp: 45, z: -132, x: -69, traits: { top: 0x4d6b4a, outfit: 'tshirt' } },
+    { role: 'villager', seed: 702, hp: 35, z: -139, x: -75, traits: { female: true, top: 0xb06a2c, outfit: 'kurta' } },
+    { role: 'guard', seed: 703, hp: 90, z: -126, x: -72, traits: { top: 0x2c4a3e, outfit: 'jacket', build: 'athletic' } },
+    { role: 'merchant', seed: 704, hp: 40, z: -140, x: -65, traits: { top: 0x8d5b34, outfit: 'shirt' } },
+    // Tidewatch Harbor
+    { role: 'merchant', seed: 801, hp: 40, z: -82, x: 64, traits: { top: 0x2f5f7d, outfit: 'shirt' } },
+    { role: 'villager', seed: 802, hp: 35, z: -90, x: 70, traits: { female: true, top: 0xe6e0d4, outfit: 'kurta' } },
+    { role: 'guard', seed: 803, hp: 90, z: -86, x: 60, traits: { top: 0x1e3c4d, outfit: 'jacket', build: 'athletic' } },
   ]
   return roles.map((spec, i) => {
     const root = group(scene, spec.x, 0, spec.z)
