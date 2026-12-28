@@ -55,7 +55,9 @@ function wall(part, axis, fixed, from, to, y, h, col, openings = []) {
     if (o.glass) {
       seg(a, b, y + o.y0, y + o.y1, 0x9fc6d8, 0.05);
       seg(o.c - 0.03, o.c + 0.03, y + o.y0, y + o.y1, 0x4a3426, T + 0.02, false);
+      seg(a, b, y + (o.y0 + o.y1) * 0.5 - 0.025, y + (o.y0 + o.y1) * 0.5 + 0.025, 0x4a3426, T + 0.02, false);
       seg(a - 0.08, b + 0.08, y + o.y0 - 0.07, y + o.y0, 0x4a3426, T + 0.14, false);
+      seg(a - 0.08, b + 0.08, y + o.y1, y + o.y1 + 0.08, 0x4a3426, T + 0.1, false);
     }
     cursor = b;
   }
@@ -119,8 +121,23 @@ function addHouse(world, spec) {
     wall(base, 'z', s * (w / 2 - 0.12), -d / 2 + 0.24, d / 2 - 0.24, FLOOR, h, wallCol, mine ? [win(-2.6), win(2.6)] : [win(r() * 1.4 - 0.7)]);
   }
   for (const sx of [1, -1]) for (const sz of [1, -1]) base.box(sx * (w / 2 - 0.05), FLOOR, sz * (d / 2 - 0.05), 0.22, h, 0.22, 0x4a3426, false);
+  // Non-solid doorframe trim + mounted porch lantern bracket + cap (never floats off wall!)
+  for (const s of [-1, 1]) base.box(doorX + s * (doorW / 2 + 0.06), FLOOR, d / 2 - 0.06, 0.12, 2.38, 0.3, 0x4a3426, false);
+  base.box(doorX, FLOOR + 2.35, d / 2 - 0.06, doorW + 0.24, 0.12, 0.32, 0x4a3426, false);
   furnishings(base, r, w, d, FLOOR);
-  base.box(doorX + doorW / 2 + 0.3, FLOOR + 1.7, d / 2 + 0.12, 0.18, 0.3, 0.14, 0xffc86b, false);
+  const lx = doorX + doorW / 2 + 0.34;
+  base.box(lx, FLOOR + 1.98, d / 2 + 0.08, 0.06, 0.06, 0.24, 0x2e2a28, false);
+  base.box(lx, FLOOR + 1.94, d / 2 + 0.16, 0.24, 0.05, 0.22, 0x2e2a28, false);
+  base.box(lx, FLOOR + 1.66, d / 2 + 0.16, 0.16, 0.28, 0.14, 0xffc86b, false);
+  base.box(lx, FLOOR + 1.62, d / 2 + 0.16, 0.22, 0.04, 0.2, 0x2e2a28, false);
+  // Tidy front flower box on opposite side of doorway when wall space permits
+  const fx = doorX - doorW / 2 - 0.65;
+  if (fx - 0.4 > -w / 2 + 0.25) {
+    base.box(fx, FLOOR + 0.02, d / 2 + 0.18, 0.72, 0.26, 0.28, 0x5c3d28, false);
+    base.box(fx, FLOOR + 0.28, d / 2 + 0.18, 0.64, 0.14, 0.22, 0x3f6b34, false);
+    base.box(fx - 0.16, FLOOR + 0.42, d / 2 + 0.18, 0.1, 0.09, 0.1, 0xd86b52, false);
+    base.box(fx + 0.14, FLOOR + 0.42, d / 2 + 0.18, 0.1, 0.09, 0.1, 0xe8c44a, false);
+  }
 
   let roofY = FLOOR + h;
   if (floors === 2) {
@@ -150,22 +167,29 @@ function addHouse(world, spec) {
     base.box(1.0, FLOOR + 0.74, 1.6, 2.6, 0.1, 1.2, 0x6b4a2f);
     for (const x of [-0.1, 2.1]) base.box(x, FLOOR, 1.6, 0.14, 0.74, 0.9, 0x513826);
     for (const x of [0.2, 1.0, 1.8]) for (const z of [0.6, 2.6]) base.box(x, FLOOR, z, 0.45, 0.45, 0.45, 0x8a6238);
-    base.box(w / 2 - 0.32, FLOOR + 0.9, 1.0, 0.08, 1.2, 2.2, 0x513826, false);
+    base.box(w / 2 - 0.32, FLOOR + 0.9, 2.8, 0.08, 1.2, 2.2, 0x513826, false);
     for (let i = 0; i < 4; i++) {
-      base.box(w / 2 - 0.4, FLOOR + 0.95, 0.25 + i * 0.5, 0.05, 0.3, 0.05, 0x2a1d16, false);
-      base.box(w / 2 - 0.4, FLOOR + 1.25, 0.25 + i * 0.5, 0.04, 0.8, 0.09, 0xc9d1d8, false);
+      base.box(w / 2 - 0.4, FLOOR + 0.95, 2.05 + i * 0.5, 0.05, 0.3, 0.05, 0x2a1d16, false);
+      base.box(w / 2 - 0.4, FLOOR + 1.25, 2.05 + i * 0.5, 0.04, 0.8, 0.09, 0xc9d1d8, false);
     }
     roofY = U + 2.8;
   }
   roof(top, roofType, w, d, roofY, roofCol, wallCol, mine ? 2.8 : 1.3 + r() * 0.8);
-  if (r() < 0.65 || mine) top.box(w / 2 - 1.1, roofY, -d / 4, 0.55, 1.9, 0.55, 0x8b4a3a, false);
+  if (r() < 0.65 || mine) {
+    top.box(w / 2 - 1.1, roofY, -d / 4, 0.55, 1.9, 0.55, 0x8b4a3a, false);
+    top.box(w / 2 - 1.1, roofY + 1.9, -d / 4, 0.68, 0.12, 0.68, 0x4b4442, false);
+  }
 
   if (mine) {
     const fx = w / 2 + 4, fz = d / 2 + 6;
     wall(base, 'x', fz, -fx, fx, 0, 1.2, 0xcabfa8, [{ c: 0, w: 4, y0: 0, y1: 1.2 }]);
     wall(base, 'x', -d / 2 - 3, -fx, fx, 0, 1.2, 0xcabfa8);
     for (const s of [1, -1]) wall(base, 'z', s * fx, -d / 2 - 3, fz, 0, 1.2, 0xcabfa8);
-    for (const s of [1, -1]) { base.box(s * 2.2, 0, fz, 0.5, 2.0, 0.5, 0x8b4a3a); base.box(s * 2.2, 2.0, fz, 0.3, 0.3, 0.3, 0xffc86b, false); }
+    for (const s of [1, -1]) {
+      base.box(s * 2.2, 0, fz, 0.5, 2.0, 0.5, 0x8b4a3a);
+      base.box(s * 2.2, 2.0, fz, 0.3, 0.3, 0.3, 0xffc86b, false);
+      base.box(s * 2.2, 2.3, fz, 0.44, 0.08, 0.44, 0x2e2a28, false);
+    }
   }
 
   const P = (lx, lz, y = FLOOR) => at.pt([lx, y, lz]);
@@ -236,6 +260,10 @@ export function buildVillage(seed = 2026) {
   const s = new Part(world, placer(0, 0, 0));
   s.box(8, 0, 8, 2.4, 0.8, 2.4, 0x8d8a82);
   s.box(8, 0.8, 8, 1.8, 0.05, 1.8, 0x3b6f8f, false);
+  for (const side of [-1, 1]) {
+    s.box(8, 0.8, 8 + side * 1.05, 2.4, 0.22, 0.3, 0x76736c, false);
+    s.box(8 + side * 1.05, 0.8, 8, 0.3, 0.22, 1.8, 0x76736c, false);
+  }
   for (const dx of [-1, 1]) s.box(8 + dx, 0.8, 8, 0.15, 1.6, 0.15, 0x6b4a2f, false);
   const wellRoof = new Part(world, placer(8, 8, 0)); roof(wellRoof, 'gable', 2, 1.4, 2.4, 0x8f3b2e, 0x8f3b2e, 0.7);
   s.mesh.p.push(...wellRoof.mesh.p); s.mesh.c.push(...wellRoof.mesh.c);

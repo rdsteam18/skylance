@@ -13,6 +13,9 @@ export class Village {
     });
     this._add(this.world.ground, false);
     this._add(this.world.scenery, true);
+    this._knobGeo = new THREE.BoxGeometry(0.08, 0.14, 0.16);
+    this._knobMat = new THREE.MeshStandardMaterial({ color: 0xe3a844, roughness: 0.35, metalness: 0.7, envMap });
+    this._geometries.push(this._knobGeo);
     this.houses = this.world.houses.map((h) => {
       const view = {
         data: h,
@@ -28,6 +31,9 @@ export class Village {
       const leaf = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: d.colour, roughness: 0.7, envMap }));
       leaf.castShadow = true;
       pivot.add(leaf);
+      const knob = new THREE.Mesh(this._knobGeo, this._knobMat);
+      knob.position.set(d.width - 0.18, 1.02, 0);
+      pivot.add(knob);
       pivot.rotation.y = d.quarter * Math.PI / 2;
       this.group.add(pivot);
       view.pivot = pivot; view.leaf = leaf;
@@ -94,6 +100,7 @@ export class Village {
   dispose() {
     this._geometries.forEach((g) => g.dispose());
     this.houses.forEach((h) => h.leaf.material.dispose());
+    this._knobMat.dispose();
     this.material.dispose();
   }
 }
