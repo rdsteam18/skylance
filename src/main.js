@@ -70,6 +70,7 @@ async function main() {
   await progress(9, 'Initializing WebGPU / WebGL2 pipeline…')
   const isFileProtocol = location.protocol === 'file:'
   const fallback = new URLSearchParams(location.search).has('fallback')
+  const wantWebGPU = new URLSearchParams(location.search).has('webgpu')
   const {
     renderer,
     isWebGPURenderer,
@@ -77,7 +78,7 @@ async function main() {
     maxAnisotropy,
     floatTargets: fp,
     gpuName: gpu,
-  } = await createRenderer(canvas, { forceWebGL: fallback || isFileProtocol })
+  } = await createRenderer(canvas, { forceWebGL: !wantWebGPU || fallback || isFileProtocol })
   setTSLMode(isWebGPURenderer)
   const hardware = detectHardware({
     gpu,
