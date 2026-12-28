@@ -32,7 +32,10 @@ const tire = 0x191c29,
   gold = 0xe5ae49,
   red = 0xd03b20,
   leather = 0x55302b,
-  white = 0xffedce
+  white = 0xffedce,
+  WATER_LEVEL = -1.65,
+  _tmpPos = V(),
+  _tmpUp = V(0, 1, 0)
 function lamp(p, x, y, z) {
   const light = new T.SpotLight(0xffdf92, 18, 24, 0.51, 0.55)
   p.add(light, light.target)
@@ -47,7 +50,7 @@ export function horse(scene) {
     brown = 0xa74d25,
     black = 0x42282b
   root.position.copy(stable)
-  disc(root, 1.62)
+  const shadow = disc(root, 1.62)
   ball(body, brown, 0, 1.31, 0, 0.461, 0.543, 1.03)
   gem(body, brown, 0, 1.33, 0.665, 0.45, 0.544, 0.54)
   const neck = group(body, 0, 1.43, -0.7)
@@ -85,8 +88,8 @@ export function horse(scene) {
   }
   const sockets = {
     seat: mkSock(body, 0, 1.92, 0.05),
-    leftHand: mkSock(neck, -0.14, 0.56, -0.35),
-    rightHand: mkSock(neck, 0.14, 0.56, -0.35),
+    leftHand: mkSock(neck, -0.21, 0.62, -0.34),
+    rightHand: mkSock(neck, 0.21, 0.62, -0.34),
     leftFoot: mkSock(body, -0.38, 1.18, 0.08),
     rightFoot: mkSock(body, 0.38, 1.18, 0.08),
   }
@@ -97,23 +100,33 @@ export function horse(scene) {
     seat: V(0, 0.943, 0.035),
     pip: V(0, 1.83, 0.68),
     update(dt, speed) {
-      const v = abs(speed),
-        rate = min(1, v * 0.24)
-      phase += dt * (v < 6 ? 5 : v < 12 ? 8.8 : v < 17 ? 11 : 13)
+      const safeDt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.05)
+      const v = abs(Number.isFinite(speed) ? speed : 0)
+      const centerFloor = floorAt(root.position.x, root.position.z)
+      const swimming = WATER_LEVEL - centerFloor > 0.65 && root.position.y < WATER_LEVEL + 0.15
+      const rate = swimming ? max(0.55, min(1, v * 0.24)) : min(1, v * 0.24)
+      shadow.visible = !swimming
+      phase += safeDt * (swimming ? 7.4 : v < 6 ? 5 : v < 12 ? 8.8 : v < 17 ? 11 : 13)
       body.position.y = rate * 0.061 * sin(phase * 2)
-      neck.rotation.x = 0.064 * cos(phase)
+      neck.rotation.x = 0.064 * cos(phase) - (swimming ? 0.14 : 0)
       tail.rotation.z = 0.19 * sin(phase * 0.74)
       tail.rotation.x = -0.038 * v
       for (let { g, shin, s, f } of legs) {
-        const a = phase + (v < 12 ? (s === f ? 0 : PI) : (s === 1 ? 0.72 : 0) + (f === 1 ? PI : 0))
-        g.rotation.x = 0.57 * rate * sin(a)
-        shin.rotation.x = 0.61 * rate * max(0, cos(a))
-        const foot = g.position
-          .clone()
-          .applyAxisAngle(V(0, 1, 0), root.rotation.y)
-          .add(root.position)
-        shin.scale.y = clamp(1 + (root.position.y - floorAt(foot.x, foot.z)) * 1.58, 0.66, 1.39)
+        const a = phase + (v < 12 || swimming ? (s === f ? 0 : PI) : (s === 1 ? 0.72 : 0) + (f === 1 ? PI : 0))
+        g.rotation.x = (swimming ? 0.48 : 0.57) * rate * sin(a)
+        shin.rotation.x = (swimming ? 0.72 : 0.61) * rate * max(0, cos(a))
+        if (swimming) {
+          // Keep legs naturally proportioned while treading water instead of stretching to the seabed
+          shin.scale.y = 1
+        } else {
+          _tmpPos.copy(g.position).applyAxisAngle(_tmpUp, root.rotation.y).add(root.position)
+          const footFloor = Math.max(floorAt(_tmpPos.x, _tmpPos.z), WATER_LEVEL - 0.55)
+          shin.scale.y = clamp(1 + (root.position.y - footFloor) * 1.58, 0.66, 1.39)
+        }
       }
+    },
+    dispose() {
+      root.removeFromParent()
     },
   }
 }
@@ -131,6 +144,7 @@ export function vehicle(scene, bike = false) {
     for (let x of bike ? [0] : [-1, 1]) {
       const g = group(root, x * 1.02, 0.436, z * (bike ? 0.955 : 1.28)),
         wheel = group(g)
+      g.rotation.order = 'YXZ'
       cyl(wheel, tire, 0, 0, 0, 0.431, 0.431, bike ? 0.196 : 0.411, 16).rotation.z = PI / 2
       cyl(wheel, steel, 0, 0, 0, 0.276, 0.276, bike ? 0.211 : 0.423, 12).rotation.z = PI / 2
       for (let j = 0; j < 3; j++)
@@ -192,6 +206,7 @@ export function vehicle(scene, bike = false) {
     box(chassis, red, 0, 1.622, 1.831, 2.253, 0.112, 0.411)
     ring(chassis, tire, -0.462, 1.374, -0.31, 0.218, 0.036).rotation.x = -0.365
   }
+  body.rotation.order = 'YXZ'
   const light = lamp(body, 0, 1.11, bike ? -1 : -2.21)
   batch(chassis, 88)
   const mkSock = (parent, x, y, z) => {
@@ -224,44 +239,70 @@ export function vehicle(scene, bike = false) {
     hp: 100,
     maxHp: 100,
     update(dt, v, steer, stopping, jolt) {
+      const safeDt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.05)
+      const spd = Number.isFinite(v) ? v : 0
+      const st = Number.isFinite(steer) ? steer : 0
+      const activeSteer = abs(spd) > 0.08 ? st : 0
       brake.emissiveIntensity = stopping ? 5 : 0.63
       const flicker = this.hp < 45 ? (Math.sin(performance.now() * 0.035) > -0.2 ? 1 : 0.15) : 1
-      light.visible = abs(v) > 1 && flicker > 0.5
+      light.visible = abs(spd) > 1 && flicker > 0.5
       light.intensity = 18 * flicker
-      const lean = bike ? clamp(-steer * v * 0.026, -0.59, 0.59) : -0.063 * steer
+      // Bikes lean inward into turns; cars roll slightly outward proportional to speed (none when parked)
+      const lean = bike
+        ? clamp(-st * spd * 0.026, -0.59, 0.59)
+        : 0.055 * st * clamp(spd * 0.05, -1, 1)
       let h = 0,
         roll = 0,
         pitch = 0
+      // Substep explicit suspension spring so frame hitches never overshoot or produce NaN
+      const subSteps = safeDt > 0.025 ? 2 : 1
+      const stepDt = safeDt / subSteps
       for (let w of wheels) {
-        const pt = w.g.position
-          .clone()
-          .applyAxisAngle(V(0, 1, 0), root.rotation.y)
-          .add(root.position)
-        const roadY = jolt ? jolt.cast(pt.x, pt.y, pt.z) : floorAt(pt.x, pt.z)
+        _tmpPos.copy(w.g.position).applyAxisAngle(_tmpUp, root.rotation.y).add(root.position)
+        let roadY = jolt ? jolt.cast(_tmpPos.x, _tmpPos.y, _tmpPos.z) : floorAt(_tmpPos.x, _tmpPos.z)
+        if (!Number.isFinite(roadY)) roadY = floorAt(_tmpPos.x, _tmpPos.z)
         const diff = clamp(roadY - root.position.y, -0.38, 0.38)
-        w.v += ((diff + 0.441 - w.g.position.y) * 234 - 22 * w.v) * dt
-        w.g.position.y += w.v * dt
-        w.wheel.rotation.x -= (v * dt) / 0.43
-        w.g.rotation.y = w.z < 0 ? -steer * 0.45 : 0
-        w.g.rotation.z = bike ? lean : 0
-        h += w.g.position.y - 0.441
+        if (!Number.isFinite(w.v) || !Number.isFinite(w.g.position.y)) {
+          w.v = 0
+          w.g.position.y = 0.436
+        }
+        for (let k = 0; k < subSteps; k++) {
+          w.v += ((diff + 0.436 - w.g.position.y) * 234 - 22 * w.v) * stepDt
+          w.g.position.y += w.v * stepDt
+        }
+        w.g.position.y = clamp(w.g.position.y, 0.05, 0.85)
+        w.wheel.rotation.x -= (spd * safeDt) / 0.431
+        w.g.rotation.y = w.z < 0 ? -activeSteer * 0.45 : 0
+        h += w.g.position.y - 0.436
         roll += w.x * diff
         pitch -= w.z * diff
       }
-      body.position.y = damp(body.position.y, h / wheels.length, 11, dt)
-      body.rotation.x = damp(body.rotation.x, pitch / wheels.length, 10, dt)
-      body.rotation.z = damp(body.rotation.z, lean + roll / wheels.length, 8, dt)
+      body.position.y = damp(body.position.y, h / wheels.length, 11, safeDt)
+      body.rotation.x = damp(body.rotation.x, pitch / wheels.length, 10, safeDt)
+      body.rotation.z = damp(body.rotation.z, lean + roll / wheels.length, 8, safeDt)
+      // Sync bike wheel lean to damped body roll so tires never tilt ahead of the forks
+      if (bike) {
+        for (let w of wheels) w.g.rotation.z = body.rotation.z
+      }
+    },
+    dispose() {
+      light.dispose?.()
+      brake.dispose?.()
+      beam.dispose?.()
+      root.removeFromParent()
     },
     body,
   }
 }
 export function train(scene) {
   const cars = [],
+    ownedLights = [],
     end = trackM(-354)
   for (let j = 0; j < 5; j++) {
     const root = group(scene),
       p = group(root),
       bogies = []
+    root.rotation.order = 'YXZ'
     box(p, tire, 0, 0.707, 0, 3.25, 0.37, 9.8)
     if (!j) {
       cyl(p, paintSurface(0x17404a, 0.72), 0, 2, -1.5, 1.219, 1.219, 6.5, 16).rotation.x = PI / 2
@@ -288,7 +329,7 @@ export function train(scene) {
         )
       box(p, 0x21525c, 0, 2.081, 3.062, 3.19, 2.55, 3.71)
       ball(p, glow(0xffeb92), 0, 2.39, -4.78, 0.365)
-      lamp(root, 0, 2.39, -4.98)
+      ownedLights.push(lamp(root, 0, 2.39, -4.98))
     } else {
       box(p, j % 2 ? 0x8e3a26 : 0x1b4753, 0, 2.08, 0, 3.112, 2.73, 9.64)
       for (let s of [-1, 1]) {
@@ -314,6 +355,7 @@ export function train(scene) {
     roof: 41,
     parked: false,
     update(dt, aboard, step, z) {
+      const safeDt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.05)
       if (aboard) this.speed = this.m < end ? 14 : 0
       else if (step === 1 && z < 0) {
         this.speed = clamp((trackM(-155) - this.m) * 0.92, 0, 26)
@@ -322,14 +364,22 @@ export function train(scene) {
         if (this.m > catchAt + 2 || this.m < trackM(-155)) this.m = trackM(-155)
         this.speed = z < -68 ? clamp(15.8, 0, max(0, (catchAt - this.m) * 0.8)) : 0
       } else this.speed = 0
-      this.m = min(end, this.m + dt * this.speed)
+      this.m = min(end, this.m + safeDt * this.speed)
       this.parked = this.m >= end - 0.3
+      const railY = (pt) => max(pt.y, floorAt(pt.x, pt.z) + 0.24)
       cars.forEach(({ root, bogies }, i) => {
         const d = this.m - i * 10,
-          p = track(d)
-        root.position.copy(p)
-        const dir = track(d + 2).sub(track(d - 2))
+          p = track(d),
+          fwdP = track(d + 2),
+          bckP = track(d - 2)
+        const cy = railY(p)
+        const fy = railY(fwdP)
+        const by = railY(bckP)
+        root.position.set(p.x, cy, p.z)
+        const dir = fwdP.sub(bckP)
+        const hLen = max(1e-4, Math.hypot(dir.x, dir.z))
         root.rotation.y = Math.atan2(-dir.x, -dir.z)
+        root.rotation.x = Math.atan2(fy - by, hLen)
         for (let { b, piston, k } of bogies) {
           const v = track(d - 3 * k + 1).sub(track(d - 3 * k - 1))
           b.rotation.y = Math.atan2(-v.x, -v.z) - root.rotation.y
@@ -337,6 +387,11 @@ export function train(scene) {
           piston.position.z = cos(this.m * 2) * 0.21
         }
       })
+    },
+    dispose() {
+      for (const l of ownedLights) l.dispose?.()
+      for (const c of cars) c.root.removeFromParent()
+      cars.length = 0
     },
   }
   obj.update(0, false, 0, 0)
