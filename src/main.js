@@ -31,6 +31,8 @@ import { LootFoodSystem } from './entities/LootFoodSystem.js'
 import { buildRegionalVillages } from './world/VillageArchitect.js'
 import { PassengerTrainSystem } from './entities/PassengerTrainSystem.js'
 import { buildHeroTrees } from './world/TreeGenerator.js'
+import { buildTunnels } from './world/TunnelBuilder.js'
+import { FoliageInstancer } from './world/FoliageInstancer.js'
 import { buildVehicleFleet } from './entities/VehicleFleet.js'
 import { buildVehicleRoadPolish } from './shaders/VehicleRoadPolish.js'
 import { buildVehicleScenicStrip } from './world/VehicleScenicStrip.js'
@@ -212,6 +214,9 @@ async function main() {
   game.spatialPlanner.addRailCurve?.(express.curve, 180)
   buildRailwayNetwork(scene, express.curve)
   buildHeroTrees(scene)
+  const tunnels = (game.tunnels = buildTunnels(scene))
+  const foliageInstancer = new FoliageInstancer()
+  foliageInstancer.scatterWildflowers(scene, game.graphics.tier)
   // AAA Vehicle Fleet, Weathered Wet Asphalt, God-Rays, Exhaust Smoke & Layered Scenic Highway (3 subagents)
   const vehicleFleet = (game.vehicleFleet = buildVehicleFleet(scene, { roadX, groundY: floorAt }))
   const roadPolish = (game.roadPolish = buildVehicleRoadPolish(scene, { roadX, groundY: floorAt }))
@@ -450,6 +455,7 @@ async function main() {
         castleCrown.update(dt * 3, game.time)
         villageRoads.update(dt * 3, game.time)
         trainSignals.update(dt * 3, game.time)
+        tunnels.update(dt * 3)
         skillsSystem.updateNPCJobs(game.crowd, game.time)
         wildlife.update(dt * 3, game.time, game.pos, game)
       }

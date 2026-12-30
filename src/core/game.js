@@ -1226,7 +1226,15 @@ export class Game {
         o.update(dt, o === ride ? a.speed : 0, o === ride ? this.steer : 0, o === ride && i.held('Space'), this.bridges.physics)
     const root = this.hero.root
     root.position.copy(pos)
-    root.rotation.set(0, -this.yaw, 0)
+    root.rotation.order = 'YXZ'
+    if (a.swimming) {
+      const swimMove = clamp(abs(a.speed) / 4.2, 0, 1)
+      const stroke = sin(this.time * 6.5) * swimMove
+      root.rotation.set(-0.22 - swimMove * 0.78, -this.yaw, stroke * 0.18)
+      root.position.y += 0.12 * swimMove
+    } else {
+      root.rotation.set(0, -this.yaw, 0)
+    }
     if (ride && !this.hero.hunter) {
       root.position.add(ride.seat.clone().applyAxisAngle(V(0, 1, 0), -this.yaw))
       if (ride.body) {
@@ -1237,8 +1245,8 @@ export class Game {
     }
     a.look = -sin(i.yaw - this.yaw) * 0.46
     this.hero.pose(dt, this.time, a, ride, this.weather?.wind ?? 1.0, this.vy)
-    if (this.boarding) this.hero.shadow.visible = false
-    if (abs(a.speed) > 3 && !this.aboard && !a.air && Math.random() < 0.38)
+    if (this.boarding || a.swimming) this.hero.shadow.visible = false
+    if (abs(a.speed) > 3 && !this.aboard && !a.air && !a.swimming && !a.wading && Math.random() < 0.38)
       this.fx.puff(pos, 0xe3ba82, 0.57, 1, 0.54, 0.45)
   }
   companion(dt) {
