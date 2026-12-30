@@ -12,6 +12,8 @@ import { rigBatches, setTSLMode } from './core/kit.js'
 import { createRenderer, createStudioEnvironment, precompileScene } from './core/renderer.js'
 import { InteriorZoneManager } from './world/InteriorZoneManager.js'
 import { ChunkManager } from './world/ChunkManager.js'
+import { AssetPreloader } from './core/AssetPreloader.js'
+import { OfficialAssetLoader } from './world/OfficialAssetLoader.js'
 import { detectHardware } from './core/quality.js'
 import { PerformanceGovernor } from './core/PerformanceGovernor.js'
 import { graphics } from './core/graphics.js'
@@ -208,7 +210,18 @@ async function main() {
   game.pbrFactory = pbrFactory
   game.pbrInspector = pbrInspector
   const vfx = (game.vfx = new ParticleVFXSystem(scene, game.graphics.tier))
-  const governor = (game.governor = new PerformanceGovernor())
+  const governor = (game.governor = new PerformanceGovernor(
+    (ratio) => {
+      const minR = game.graphics.isMobile ? 1.15 : 0.7
+      const clamped = Math.max(minR, Math.min(game.graphics.pixelRatioCap || 2, ratio))
+      renderer.setPixelRatio(clamped)
+    },
+    {
+      isMobile: game.graphics.isMobile,
+      onTrimBudget: (lvl) => game.graphics.trimBudget?.(lvl),
+    },
+  ))
+  settings.isMobile = !!game.graphics.isMobile
   const gi = (game.gi = new GlobalIllumination(scene))
   const ragdolls = (game.ragdolls = new RagdollManager())
   const decals = (game.decals = new ImpactDecalPool(scene))
@@ -226,12 +239,13 @@ async function main() {
   for (const h of game.houses) game.loot.addChest(h.chestSpawn)
   chunkManager.registerHouses(game.houses)
   chunkManager.registerChests(game.loot.chests)
-  // Second scheduled Passenger Express Train ("The Frontier Line") + multi-species alpha-cutout trees
+  // Second scheduled Passenger Express Train ("The Frontier Line") + multi-species trees (solid non-alphaTest on mobile)
   const express = (game.express = new PassengerTrainSystem(scene))
   game.spatialPlanner = new WorldSpatialPlanner()
   game.spatialPlanner.addRailCurve?.(express.curve, 180)
   buildRailwayNetwork(scene, express.curve)
-  buildHeroTrees(scene)
+  buildHeroTrees(scene, { mobile: game.graphics.isMobile })
+  const officialAssets = (game.officialAssets = new OfficialAssetLoader())
   const tunnels = (game.tunnels = buildTunnels(scene))
   const foliageInstancer = new FoliageInstancer()
   foliageInstancer.scatterWildflowers(scene, game.graphics.tier)
@@ -433,9 +447,19 @@ async function main() {
       game.save()
     } else sound.ctx?.resume()
   })
-  await progress(85, 'Streaming 3×3 spawn chunks…')
+  await progress(85, 'Downloading & Caching Game Assets: 0%')
+  await AssetPreloader.run({
+    heightFn: floorAt,
+    pbrFactory,
+    pbrSize: game.graphics.isMobile ? 256 : 256,
+    onProgress: (pct, text) => {
+      document.getElementById('progress').style.width = Math.min(92, 85 + Math.round(pct * 0.07)) + '%'
+      status.textContent = text
+    },
+  })
+  await progress(92, 'Streaming 3×3 spawn chunks…')
   await chunkManager.prewarm(game.pos.x, game.pos.z, renderer, camera)
-  await progress(89, 'Pre-compiling shaders for zero-stutter combat…')
+  await progress(95, 'Pre-compiling shaders for zero-stutter combat…')
   game.tick(1 / 60)
   game.cam.update(1, game)
   try {
@@ -443,12 +467,20 @@ async function main() {
   } catch (err) {
     console.warn('Shader pre-compilation skipped:', err?.message || err)
   }
-  await progress(95, 'Fitting the hunter’s gear…')
+  // Background non-blocking fetch of official Three.js assets (6s timeout + silent procedural fallback)
+  officialAssets
+    .loadWaterNormals(game.graphics.isMobile ? 4 : maxAnisotropy)
+    .then((tex) => {
+      if (tex) water.setNormals?.(tex)
+    })
+    .catch(() => {})
+  officialAssets.preloadAll(scene, renderer, camera).catch(() => {})
+  await progress(97, 'Fitting the hunter’s gear…')
   await costumeReady
   let first = true
   let frameCount = 0
-  // Keep shadowMap.autoUpdate enabled to prevent shadow/post-processing rendering artifacts
-  renderer.shadowMap.autoUpdate = true
+  // Throttled manual shadow updates cut GPU shadow cost drastically on Desktop High/Ultra
+  renderer.shadowMap.autoUpdate = false
   function render(alpha, dt, now) {
     if (failed) return
     if (game.home?.active) return game.home.draw(renderer)
@@ -622,6 +654,8 @@ async function main() {
     ragdolls.update(dt)
     decals.update(dt)
     water(renderer, camera, game.pos, tier)
+    settings.isMobile = !!game.graphics.isMobile
+    if (renderer.shadowMap.enabled && frameCount % 3 === 0) renderer.shadowMap.needsUpdate = true
     composite(scene, camera, tier, settings, Math.abs(game.a.speed))
     const calls = renderer.info.render.calls
     const snap = governor.sample(now, { paused: game.paused, renderer })

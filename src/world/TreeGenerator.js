@@ -67,22 +67,30 @@ function getWillowCurtainTexture() {
  *   - 'palm'   (coastal palm/cypress)
  *   - 'willow' (drooping emerald lakeside willow framing Emerald/Azure Lakes & Silver River)
  */
-export function buildHeroTrees(scene) {
-  const leafTex = getAlphaLeafCardTexture()
-  const willowTex = getWillowCurtainTexture()
+export function buildHeroTrees(scene, { mobile = false } = {}) {
+  const leafTex = mobile ? null : getAlphaLeafCardTexture()
+  const willowTex = mobile ? null : getWillowCurtainTexture()
   const barkMat = new T.MeshStandardMaterial({ color: 0x56392c, roughness: 0.92 })
   const rootMat = new T.MeshStandardMaterial({ color: 0x452d22, roughness: 0.95 })
   const oakMat = gust(
-    new T.MeshStandardMaterial({ map: leafTex, alphaTest: 0.44, side: T.DoubleSide, color: 0xffd27a, roughness: 0.78 }),
+    mobile
+      ? new T.MeshStandardMaterial({ color: 0xc99c3c, roughness: 0.85, transparent: false, alphaTest: 0 })
+      : new T.MeshStandardMaterial({ map: leafTex, alphaTest: 0.44, side: T.DoubleSide, color: 0xffd27a, roughness: 0.78 }),
   )
   const pineMat = gust(
-    new T.MeshStandardMaterial({ map: leafTex, alphaTest: 0.44, side: T.DoubleSide, color: 0x5a9156, roughness: 0.82 }),
+    mobile
+      ? new T.MeshStandardMaterial({ color: 0x427042, roughness: 0.88, transparent: false, alphaTest: 0 })
+      : new T.MeshStandardMaterial({ map: leafTex, alphaTest: 0.44, side: T.DoubleSide, color: 0x5a9156, roughness: 0.82 }),
   )
   const palmMat = gust(
-    new T.MeshStandardMaterial({ map: leafTex, alphaTest: 0.44, side: T.DoubleSide, color: 0x80bd60, roughness: 0.75 }),
+    mobile
+      ? new T.MeshStandardMaterial({ color: 0x6ba64c, roughness: 0.85, transparent: false, alphaTest: 0 })
+      : new T.MeshStandardMaterial({ map: leafTex, alphaTest: 0.44, side: T.DoubleSide, color: 0x80bd60, roughness: 0.75 }),
   )
   const willowMat = gust(
-    new T.MeshStandardMaterial({ map: willowTex, alphaTest: 0.36, side: T.DoubleSide, color: 0x9ae072, roughness: 0.76 }),
+    mobile
+      ? new T.MeshStandardMaterial({ color: 0x74b856, roughness: 0.86, transparent: false, alphaTest: 0 })
+      : new T.MeshStandardMaterial({ map: willowTex, alphaTest: 0.36, side: T.DoubleSide, color: 0x9ae072, roughness: 0.76 }),
   )
 
   const cardGeo = new T.PlaneGeometry(3.4, 3.4)

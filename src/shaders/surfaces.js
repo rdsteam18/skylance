@@ -100,6 +100,8 @@ export function surface(kind, color, repeat = 1) {
  */
 export function applyTriplanarCliff(material, cliffMap, scale = 0.14) {
   if (!cliffMap) return material
+  const isMobile = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+  if (isMobile) return material
   if (material?.isNodeMaterial) {
     return applyTSLTriplanarCliff(material, cliffMap, scale)
   }

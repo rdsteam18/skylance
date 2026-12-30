@@ -109,7 +109,7 @@ export function ocean(scene) {
   plane.renderOrder = 5
   plane.castShadow = plane.receiveShadow = false
   let rippleTick = 0
-  return (renderer, cam, pos, quality) => {
+  const updateWater = (renderer, cam, pos, quality) => {
     wake.copy(pos)
     // Disturb ping-pong ripple buffer near shoreline/wake
     rippleTick++
@@ -138,4 +138,8 @@ export function ocean(scene) {
     plane.visible = true
     proj.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
   }
+  updateWater.setNormals = (tex) => {
+    if (tex && mat.uniforms?.rippleTex) mat.uniforms.rippleTex.value = tex
+  }
+  return updateWater
 }

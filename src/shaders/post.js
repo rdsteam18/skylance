@@ -177,7 +177,7 @@ export function post(renderer, scene) {
   let hasPrev = false
   const renderPost = function (s, cam, quality, settings, speed) {
     updateSunFlare(cam, settings)
-    if (quality < 2) {
+    if (quality < 2 || settings?.isMobile) {
       if (rt.width > 1) rt.setSize(1, 1)
       hasPrev = false
       return renderer.render(s, cam)

@@ -264,13 +264,13 @@ export function buildRegionalVillages(scene, blocks) {
         if (p.type === 'beacon') p.obj.rotation.y += dt * 1.6
         if (p.type === 'forge') p.obj.scale.y = 0.85 + Math.sin(performance.now() * 0.012) * 0.18
       }
-      // Interior visibility culling: only render small furniture inside 35m
+      // Interior visibility culling: only render small furniture inside 22m
       if (playerPos) {
         for (const h of houses) {
           const d = Math.hypot(h.worldPos.x - playerPos.x, h.worldPos.z - playerPos.z)
-          const near = d < 35
+          const near = d < 22
           if (h.interiorGroup.visible !== near) h.interiorGroup.visible = near
-          if (h.hearthLight) h.hearthLight.intensity = d < 22 ? 6.5 : 0
+          if (h.hearthLight) h.hearthLight.intensity = d < 18 ? 6.5 : 0
         }
       }
     },

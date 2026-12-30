@@ -12,11 +12,15 @@ export class PerformanceGovernor {
   lastNow = null
   slowTime = 0
   fastTime = 0
-  steps = [0.75, 1.0, 1.25, 1.5]
-  stepIdx = 2
+  trimLevel = 0
 
-  constructor(onRatioChange) {
+  constructor(onRatioChange, { isMobile = false, onTrimBudget = null } = {}) {
     this.onRatioChange = onRatioChange
+    this.isMobile = !!isMobile
+    this.onTrimBudget = onTrimBudget
+    // Mobile strictly forbids dropping below 1.15x pixelRatio so edges & text stay razor-sharp!
+    this.steps = this.isMobile ? [1.15, 1.25, 1.35] : [0.7, 0.8, 0.9, 1.0, 1.25, 1.5]
+    this.stepIdx = this.isMobile ? 2 : 2
   }
 
   sample(now, { paused = false, renderer = null } = {}) {
@@ -38,23 +42,32 @@ export class PerformanceGovernor {
       this.fps = Math.round(1000 / Math.max(1, this.avgMs))
 
       const dtSec = dtMs / 1000
-      if (this.avgMs > 22) {
+      if (this.avgMs > 20) {
         this.slowTime += dtSec
         this.fastTime = 0
-        // Require 4s of sustained slow frames before stepping resolution down (no blinking)
-        if (this.slowTime > 4.0 && this.stepIdx > 0) {
-          this.stepIdx--
+        if (this.slowTime > 3.5) {
           this.slowTime = 0
-          this.onRatioChange?.(this.steps[this.stepIdx])
+          if (this.isMobile && this.onTrimBudget && this.trimLevel < 2) {
+            // Trim draw distance & grass count first on mobile instead of blurring pixels
+            this.trimLevel++
+            this.onTrimBudget(this.trimLevel)
+          } else if (this.stepIdx > 0) {
+            this.stepIdx--
+            this.onRatioChange?.(this.steps[this.stepIdx])
+          }
         }
       } else if (this.avgMs < 13.5) {
         this.fastTime += dtSec
         this.slowTime = 0
-        // Require 12s of sustained fast frames before stepping resolution up
-        if (this.fastTime > 12.0 && this.stepIdx < this.steps.length - 1) {
-          this.stepIdx++
+        if (this.fastTime > 12.0) {
           this.fastTime = 0
-          this.onRatioChange?.(this.steps[this.stepIdx])
+          if (this.stepIdx < this.steps.length - 1) {
+            this.stepIdx++
+            this.onRatioChange?.(this.steps[this.stepIdx])
+          } else if (this.isMobile && this.onTrimBudget && this.trimLevel > 0) {
+            this.trimLevel--
+            this.onTrimBudget(this.trimLevel)
+          }
         }
       } else {
         this.slowTime = Math.max(0, this.slowTime - dtSec * 0.5)
@@ -77,6 +90,7 @@ export class PerformanceGovernor {
       triangles: info?.triangles ?? 0,
       heapMB: mem,
       ratio: this.steps[this.stepIdx],
+      trimLevel: this.trimLevel,
     }
   }
 }

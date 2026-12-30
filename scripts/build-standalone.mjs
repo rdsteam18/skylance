@@ -163,13 +163,19 @@ const html = `<!doctype html>
       <h1>SKYLANCE</h1>
       <section><div id="progress"></div></section>
       <small id="status">Preparing Firstia Outpost…</small>
+      <div id="offlineBadge" hidden style="display:inline-flex;align-items:center;gap:6px;margin:12px auto 0;padding:4px 12px;border-radius:999px;border:1px solid rgba(104,245,221,.6);background:rgba(14,42,48,.82);color:#7efae2;font:600 11.5px system-ui,sans-serif;letter-spacing:.04em;">Offline Ready ✓</div>
     </div>
     <div id="ui"></div>
     <script>${inlineJS}</script>
     <script>
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js').catch(function () {});
+          navigator.serviceWorker.register('./sw.js').then(function (reg) {
+            if (reg.active) {
+              var b = document.getElementById('offlineBadge');
+              if (b) b.hidden = false;
+            }
+          }).catch(function () {});
         });
       }
     </script>
@@ -182,7 +188,9 @@ writeFileSync(outPath, html, 'utf8')
 mkdirSync(resolve(root, 'dist'), { recursive: true })
 writeFileSync(resolve(root, 'dist', 'index.html'), html, 'utf8')
 for (const asset of ['manifest.webmanifest', 'sw.js', 'icon.svg']) {
-  writeFileSync(resolve(root, 'dist', asset), readFileSync(resolve(root, asset)))
+  const pub = resolve(root, 'public', asset)
+  const src = existsSync(pub) ? pub : resolve(root, asset)
+  writeFileSync(resolve(root, 'dist', asset), readFileSync(src))
 }
 const modelsDir = resolve(root, 'models')
 if (existsSync(modelsDir)) {

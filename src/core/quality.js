@@ -1,14 +1,14 @@
 export const presets = [
- {name:'Potato',texture:128,grass:2600,trees:.05,radius:36,far:100,fog:.021,shadow:0,ratio:.85,budget:650000},
- {name:'Low',texture:256,grass:5200,trees:.10,radius:55,far:160,fog:.013,shadow:0,ratio:1,budget:1200000},
- {name:'Medium',texture:512,grass:30000,trees:.6,radius:88,far:345,fog:.008,shadow:2048,ratio:1.25,budget:2050000},
+ {name:'Potato',texture:128,grass:2000,trees:.05,radius:34,far:160,fog:.015,shadow:0,ratio:.9,budget:650000},
+ {name:'Fast',texture:256,grass:2500,trees:.10,radius:38,far:185,fog:.012,shadow:0,ratio:1.35,budget:1400000},
+ {name:'Medium',texture:512,grass:28000,trees:.6,radius:88,far:345,fog:.008,shadow:2048,ratio:1.25,budget:2050000},
  {name:'Ultra',texture:1024,grass:52000,trees:1,radius:145,far:768,fog:.0068,shadow:4096,ratio:1.75,budget:4200000}
 ]
 export function detectHardware({gpu='',cores,memory,mobile,shortSide,floatTargets=true}){
  const lowMemory=Number.isFinite(memory)&&memory>0&&memory<=4
  const weak=/swiftshader|llvmpipe|microsoft basic|software renderer|intel.*(?:U?HD|Iris)|Mali|Adreno|PowerVR|Vivante|Tegra|Radeon.*(?:Vega|integrated|R[345] )/i.test(gpu)
  const small=mobile||shortSide<=600
- return {lowMemory,auto:!floatTargets||lowMemory||weak||small||cores<=4?1:2,floatTargets}
+ return {lowMemory,mobile:!!small,auto:!floatTargets||lowMemory||weak||small||cores<=4?1:2,floatTargets}
 }
 export function selectedTier(choice,hardware){
  const tier=presets[choice]?Number(choice):hardware.auto
@@ -16,11 +16,13 @@ export function selectedTier(choice,hardware){
 }
 export class AdaptiveResolution {
  fps=0
- constructor(onChange){this.onChange=onChange;this.reset()}
+ minRatio=0.7
+ constructor(onChange,{minRatio=0.7}={}){this.onChange=onChange;this.minRatio=minRatio;this.reset()}
  reset(){this.start=null;this.frames=0;this.recovery=0;this.dips=0}
  configure(preset,w,h,dpr){
-  this.max=Math.max(.65,Math.min(preset.ratio,dpr,Math.sqrt(preset.budget/(w*h))))
-  const rounded=Math.round(this.max*20)/20
+  const safeDpr=Math.max(1,dpr||1)
+  this.max=Math.max(this.minRatio,Math.min(preset.ratio,safeDpr,Math.max(this.minRatio,Math.sqrt(preset.budget/Math.max(1,w*h)))))
+  const rounded=Math.round(Math.max(this.minRatio,this.max)*20)/20
   if(this.ratio!==rounded){this.ratio=rounded;this.onChange(this.ratio)}
   this.reset()
  }
@@ -33,12 +35,10 @@ export class AdaptiveResolution {
   const fps=this.frames*1000/span
   this.fps=Math.round(fps);this.frames=0;this.start=now
   let next=this.ratio
-  // Require sustained low FPS (3 consecutive 2s windows) before resizing buffer
-  // so minor frame jitter never causes repeated canvas-clear blinks.
   if(fps<38){
    this.dips++;this.recovery=0
    if(this.dips>=3){
-    next=Math.max(.65,Math.round(this.ratio*(fps<25?.8:.9)*10)/10)
+    next=Math.max(this.minRatio,Math.round(this.ratio*(fps<25?.8:.9)*10)/10)
     this.dips=0
    }
   }else if(fps>=58){

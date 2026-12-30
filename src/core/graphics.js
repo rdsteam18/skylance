@@ -12,13 +12,25 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
  const materials=materialController(renderer,scene,maxAnisotropy)
  const location=V(Infinity,0,0)
  let foliage,vegetationRoot,grass,matrices,colors,staticBatches=[],profile,treeBlocks=[]
- const drs=new AdaptiveResolution(ratio=>renderer.setPixelRatio(ratio))
  const isMobileUA=typeof navigator!=='undefined'&&/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+ const isMobileInit=!!hardware?.mobile||isMobileUA||Math.min(innerWidth,innerHeight)<=600
+ // Mobile strictly forbids dropping below 1.15x so visuals stay razor-sharp (zero blur)!
+ const drs=new AdaptiveResolution(ratio=>renderer.setPixelRatio(ratio),{minRatio:isMobileInit?1.15:0.7})
  if('outputColorSpace' in renderer)renderer.outputColorSpace=T.SRGBColorSpace
+ let trimLevel=0
  const status=game.graphics={
   drs,
   hardware,
+  isMobile:isMobileInit,
   maxAnisotropy,
+  trimBudget:(level=0)=>{
+   trimLevel=Math.max(0,Math.min(2,level|0))
+   if(!profile)return
+   const farScale=trimLevel===2?0.78:trimLevel===1?0.9:1
+   camera.far=Math.round(profile.far*farScale)
+   camera.updateProjectionMatrix()
+   location.x=Infinity
+  },
   getStats:()=>({
    tier:status.tier,
    pixelRatio:renderer.getPixelRatio?.()??drs.ratio??1,
@@ -30,6 +42,7 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
    geometries:renderer.info?.memory?.geometries??0,
    textures:renderer.info?.memory?.textures??0,
    programs:renderer.info?.programs?.length??0,
+   trimLevel,
   }),
  }
  const shadows=blobShadows(scene,game)
@@ -38,8 +51,11 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   camera.aspect=w/h
   camera.updateProjectionMatrix()
   const isMobile=!!hardware?.mobile||isMobileUA||Math.min(w,h)<=600
-  const maxDpr=Math.min(devicePixelRatio||1,isMobile?1.5:2)
+  status.isMobile=isMobile
+  // Crisp mobile cap 1.35x (floor 1.15x); Desktop capped cleanly at 2x
+  const maxDpr=Math.min(devicePixelRatio||1,isMobile?1.35:2)
   status.pixelRatioCap=maxDpr
+  drs.minRatio=isMobile?1.15:0.7
   drs.configure(profile,w,h,maxDpr)
   renderer.setSize(w,h,false)
  }
@@ -49,7 +65,7 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   status.tier=tier
   profile=presets[tier]
   status.profile=profile
-  const full=!!profile.shadow
+  const full=!!profile.shadow&&!status.isMobile
   if(vegetationRoot){
     for(const b of treeBlocks){const i=blocks.indexOf(b);if(i>=0)blocks.splice(i,1)}
     disposeObject(vegetationRoot)
@@ -72,8 +88,11 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   }
   status.format=materials(profile)
   location.x=Infinity
-  camera.far=profile.far;if(!game.inInterior)scene.fog.density=profile.fog
-  renderer.shadowMap.enabled=full;renderer.shadowMap.autoUpdate=full
+  camera.far=status.isMobile?Math.min(profile.far,185):profile.far
+  if(!game.inInterior)scene.fog.density=profile.fog
+  renderer.shadowMap.enabled=full
+  // Throttled manual shadow updates save GPU time on Desktop High/Ultra
+  renderer.shadowMap.autoUpdate=false
   if(full){
    if(renderer.shadowMap.type!==T.PCFSoftShadowMap)renderer.shadowMap.type=T.PCFSoftShadowMap
    renderer.shadowMap.needsUpdate=true
@@ -89,17 +108,31 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
  }
  function cull(){
   if(game.inInterior)return
-  const pos=camera.position,full=!!profile.shadow
+  const pos=camera.position,full=!!profile.shadow&&!status.isMobile
   for(const c of land.chunks)c.visible=c.position.distanceTo(pos)<Math.min(camera.far+48,380)
-  for(const o of [...game.rides,...game.crowd,...game.train.cars])o.root.visible=(o.alive!==false)&&o.root.position.distanceTo(pos)<(full?111:o.id?78:62)
+  for(const o of [...game.rides,...game.train.cars])o.root.visible=(o.alive!==false)&&o.root.position.distanceTo(pos)<(full?111:78)
+  // Aggressive NPC cap on mobile (8 within 35m) & Fast desktop (10 within 45m)
+  const npcLimit=status.isMobile?8:full?999:10
+  const npcMaxDist=status.isMobile?35:full?95:45
+  const npcMaxSq=npcMaxDist*npcMaxDist
+  let npcShown=0
+  for(const o of game.crowd){
+   if(o.alive===false){o.root.visible=false;continue}
+   const dx=o.root.position.x-pos.x,dz=o.root.position.z-pos.z
+   const dSq=dx*dx+dz*dz
+   if(dSq<=npcMaxSq&&npcShown<npcLimit){o.root.visible=true;npcShown++}
+   else o.root.visible=false
+  }
   for(const it of game.fx.items)it.p.visible=!it.broken&&it.p.position.distanceTo(pos)<(full?74:46)
   for(const c of game.cars)c.p.visible=c.p.position.distanceTo(pos)<(full?116:76)
   if(shadows.visible)shadows.userData.update()
   if(pos.distanceTo(location)<5)return
   location.copy(pos)
-  const r=profile.radius
+  const trimScale=trimLevel===2?0.65:trimLevel===1?0.82:1
+  const r=profile.radius*trimScale
+  const maxGrass=status.isMobile?Math.min(profile.grass,2500):profile.grass
   let n=0
-  for(let i=0;i<profile.grass;i++){
+  for(let i=0;i<maxGrass;i++){
    const dx=matrices[i*16+12]-pos.x,dz=matrices[i*16+14]-pos.z
    if(dx*dx+dz*dz>r*r)continue
    grass.instanceMatrix.array.set(matrices.subarray(i*16,i*16+16),n*16)
