@@ -92,7 +92,8 @@ export function sampleMove(move, k, index, pose, out) {
   let i = 1;
   while (i < keys.length - 1 && k > keys[i][0]) i++;
   const a = keys[i - 1], b = keys[i];
-  const t = smooth(Math.min(1, Math.max(0, (k - a[0]) / (b[0] - a[0]))));
+  const span = b[0] - a[0];
+  const t = span > 1e-6 ? smooth(Math.min(1, Math.max(0, (k - a[0]) / span))) : 1;
   pose.fill(0);
   for (const name in b[1]) if (!a[1][name]) add(pose, index[name], b[1][name], t);
   for (const name in a[1]) add(pose, index[name], a[1][name], 1 - t);
@@ -103,5 +104,6 @@ export function sampleMove(move, k, index, pose, out) {
 }
 
 function add(pose, j, v, w) {
+  if (j === undefined || !v) return;
   pose[j * 3] += v[0] * w; pose[j * 3 + 1] += v[1] * w; pose[j * 3 + 2] += v[2] * w;
 }

@@ -35,43 +35,64 @@ const _midAnim = new THREE.Quaternion();
 export function solveTwoBoneIK(rootPos, midPos, endPos, targetPos, poleDir) {
   const a = rootPos.distanceTo(midPos);
   const b = midPos.distanceTo(endPos);
-  if (a < EPS || b < EPS) return false;
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a < EPS || b < EPS) return false;
 
   _dir.subVectors(targetPos, rootPos);
   const raw = _dir.length();
-  if (raw < EPS) _dir.set(0, -1, 0);
+  if (!Number.isFinite(raw) || raw < EPS) _dir.set(0, -1, 0);
   else _dir.multiplyScalar(1 / raw);
 
   // Stay a hair inside full extension to avoid knee popping.
   const min = Math.abs(a - b) + EPS;
-  const max = (a + b) * 0.999;
-  const d = Math.min(max, Math.max(min, raw));
+  const max = Math.max(min, (a + b) * 0.999);
+  const d = Math.min(max, Math.max(min, Number.isFinite(raw) ? raw : min));
 
   // Pole projected on the plane perpendicular to the root->target axis.
-  _perp.copy(poleDir).addScaledVector(_dir, -poleDir.dot(_dir));
-  if (_perp.lengthSq() < EPS) {
+  const poleDot = Number.isFinite(poleDir.x) && Number.isFinite(poleDir.y) && Number.isFinite(poleDir.z)
+    ? poleDir.dot(_dir) : 0;
+  if (Number.isFinite(poleDir.x) && Number.isFinite(poleDir.y) && Number.isFinite(poleDir.z)) {
+    _perp.copy(poleDir).addScaledVector(_dir, -poleDot);
+  } else {
+    _perp.set(0, 0, 0);
+  }
+  if (!Number.isFinite(_perp.lengthSq()) || _perp.lengthSq() < EPS) {
     _perp.set(0, 0, 1).addScaledVector(_dir, -_dir.z);
     if (_perp.lengthSq() < EPS) _perp.set(1, 0, 0).addScaledVector(_dir, -_dir.x);
   }
-  _perp.normalize();
+  const perpLenSq = _perp.lengthSq();
+  if (perpLenSq < EPS) _perp.set(0, 1, 0);
+  else _perp.multiplyScalar(1 / Math.sqrt(perpLenSq));
 
-  const cosA = Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d)));
-  const sinA = Math.sqrt(1 - cosA * cosA);
+  const denom = Math.max(2 * a * d, EPS * EPS);
+  const cosA = Math.min(1, Math.max(-1, (a * a + d * d - b * b) / denom));
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
 
   midPos.copy(rootPos).addScaledVector(_dir, a * cosA).addScaledVector(_perp, a * sinA);
   endPos.copy(rootPos).addScaledVector(_dir, d);
-  return raw >= min && raw <= max;
+  return Number.isFinite(raw) && raw >= min && raw <= max;
 }
 
 /** Set a joint's world rotation (assumes no non-uniform scale up the chain). */
 export function setWorldQuaternion(bone, worldQuat) {
+  if (!bone || !worldQuat || !Number.isFinite(worldQuat.x) || !Number.isFinite(worldQuat.w)) return;
+  if (!bone.parent) {
+    bone.quaternion.copy(worldQuat).normalize();
+    return;
+  }
   bone.parent.getWorldQuaternion(_parent).invert();
   bone.quaternion.multiplyQuaternions(_parent, worldQuat);
+  if (!Number.isFinite(bone.quaternion.w)) bone.quaternion.identity();
 }
 
 // Rotate `bone` so the world direction `from` becomes `to`.
 function aimBone(bone, from, to) {
-  _delta.setFromUnitVectors(from.normalize(), to.normalize());
+  const flSq = from.lengthSq();
+  const tlSq = to.lengthSq();
+  if (!Number.isFinite(flSq) || !Number.isFinite(tlSq) || flSq < 1e-10 || tlSq < 1e-10) return;
+  from.multiplyScalar(1 / Math.sqrt(flSq));
+  to.multiplyScalar(1 / Math.sqrt(tlSq));
+  _delta.setFromUnitVectors(from, to);
+  if (!Number.isFinite(_delta.x) || !Number.isFinite(_delta.y) || !Number.isFinite(_delta.z) || !Number.isFinite(_delta.w)) return;
   bone.getWorldQuaternion(_world);
   _world.premultiply(_delta);
   setWorldQuaternion(bone, _world);
@@ -82,11 +103,20 @@ function aimBone(bone, from, to) {
  * weight 0 keeps the animation, 1 is full IK.
  */
 export function applyTwoBoneIK(root, mid, end, targetPos, poleDir, weight = 1) {
-  if (weight <= 0.001) return true;
+  if (!root || !mid || !end || !targetPos || !poleDir) return false;
+  if (!Number.isFinite(weight) || weight <= 0.001) return true;
+  if (!Number.isFinite(targetPos.x) || !Number.isFinite(targetPos.y) || !Number.isFinite(targetPos.z)) return false;
 
+  const w = Math.min(1, weight);
   root.getWorldPosition(_root);
   mid.getWorldPosition(_mid);
   end.getWorldPosition(_end);
+  if (!Number.isFinite(_root.x) || !Number.isFinite(_mid.x) || !Number.isFinite(_end.x)) return false;
+
+  const lenA = _root.distanceTo(_mid);
+  const lenB = _mid.distanceTo(_end);
+  if (!Number.isFinite(lenA) || !Number.isFinite(lenB) || lenA < EPS || lenB < EPS) return false;
+
   _newMid.copy(_mid);
   _newEnd.copy(_end);
   const reached = solveTwoBoneIK(_root, _newMid, _newEnd, targetPos, poleDir);
@@ -105,9 +135,9 @@ export function applyTwoBoneIK(root, mid, end, targetPos, poleDir, weight = 1) {
   _to.subVectors(_newEnd, _mid);
   aimBone(mid, _from, _to);
 
-  if (weight < 1) {
-    root.quaternion.slerp(_rootAnim, 1 - weight);
-    mid.quaternion.slerp(_midAnim, 1 - weight);
+  if (w < 1) {
+    root.quaternion.slerp(_rootAnim, 1 - w);
+    mid.quaternion.slerp(_midAnim, 1 - w);
   }
   root.updateWorldMatrix(false, true);
   return reached;

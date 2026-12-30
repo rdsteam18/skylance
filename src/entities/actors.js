@@ -40,15 +40,24 @@ const down = V(0, -1, 0)
 function segment(obj, start, end) {
   obj.position.copy(start)
   const v = end.clone().sub(start)
-  obj.scale.y = v.length()
-  obj.quaternion.setFromUnitVectors(down, v.normalize())
+  const len = v.length()
+  if (len < 1e-5) {
+    obj.scale.y = 1e-5
+    return
+  }
+  obj.scale.y = len
+  obj.quaternion.setFromUnitVectors(down, v.multiplyScalar(1 / len))
 }
 // Each joint bends toward its pole in the plane through the target and root.
 function chain(a, b, start, goal, pole, len) {
-  const axis = goal.clone().sub(start),
-    d = axis.length()
-  axis.normalize()
-  const dir = pole.addScaledVector(axis, -pole.dot(axis)).normalize()
+  const axis = goal.clone().sub(start)
+  const rawD = axis.length()
+  if (rawD < 1e-5) return
+  const d = min(rawD, len * 1.999)
+  axis.multiplyScalar(1 / rawD)
+  const dir = pole.clone().addScaledVector(axis, -pole.dot(axis))
+  if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1)
+  dir.normalize()
   const mid = start
     .clone()
     .lerp(goal, 0.5)
@@ -364,8 +373,12 @@ export function rabbit(scene) {
   return {
     root,
     pose(t, moving, seated) {
-      p.position.y = moving ? Math.abs(sin(t * 9)) * 0.21 : 0.012 * sin(t * 3)
-      p.rotation.x = moving ? -0.29 : 0
+      const hopWave = moving ? sin(t * 9) : 0
+      const hopAbs = Math.abs(hopWave)
+      p.position.y = moving ? hopAbs * 0.22 : 0.012 * sin(t * 3)
+      const squash = moving ? 1 + (hopAbs - 0.5) * 0.14 : 1 + 0.02 * sin(t * 3)
+      p.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash))
+      p.rotation.x = moving ? -0.26 - 0.08 * hopWave : 0
       p.rotation.y = seated ? 0 : moving ? 0 : 2.57 + 0.26 * sin(t * 1.6)
       ears.forEach((e, i) => {
         e.rotation.x = 0.29 + 0.26 * sin(t * (moving ? 13 : 3) + i)
@@ -378,20 +391,51 @@ export function rabbit(scene) {
 export function sentinel(scene, elite = false) {
   const root = group(scene),
     p = group(root),
+    torso = group(p),
     metal = surface('metal', elite ? 0x564a71 : 0x2a3547)
   disc(root, 2.46)
-  cyl(p, ink, 0, 2.35, 0, 0.93, 0.63, 1.67)
-  for (let j = 0; j < 6; j++) cyl(p, j === 4 ? red : metal, 0, 1.25 + j * 0.32, 0, 0.79, 0.94, 0.307, 8)
-  gem(p, ink, 0, 3.75, 0, 0.69, 0.762, 0.62)
-  cyl(p, metal, 0, 4.19, 0, 0.32, 1, 0.73)
-  box(p, amber, 0, 3.84, -0.63, 0.91, 0.126, 0.11)
+
+  // Dedicated emissive materials so wind-up telegraph pulses without new PointLights
+  const baseVisorCol = elite ? 0xff4a6a : 0xff6217
+  const visorMat = new T.MeshStandardMaterial({
+    color: baseVisorCol,
+    emissive: baseVisorCol,
+    emissiveIntensity: 2.0,
+    roughness: 0.25,
+    metalness: 0.1,
+  })
+  const edgeMat = new T.MeshStandardMaterial({
+    color: baseVisorCol,
+    emissive: baseVisorCol,
+    emissiveIntensity: 1.6,
+    roughness: 0.22,
+    metalness: 0.35,
+  })
+
+  // Unlit ground telegraph ring (visible only during wind-up / strike parry window)
+  const telegraphMat = new T.MeshBasicMaterial({
+    color: baseVisorCol,
+    transparent: true,
+    opacity: 0,
+    side: T.DoubleSide,
+    depthWrite: false,
+  })
+  const telegraphRing = new T.Mesh(new T.RingGeometry(1.85, 2.45, 32), telegraphMat)
+  telegraphRing.rotation.x = -PI / 2
+  telegraphRing.position.y = 0.08
+  telegraphRing.visible = false
+  root.add(telegraphRing)
+
+  // Static upper torso parts (batched together for low draw calls)
+  cyl(torso, ink, 0, 2.35, 0, 0.93, 0.63, 1.67)
+  for (let j = 0; j < 6; j++) cyl(torso, j === 4 ? red : metal, 0, 1.25 + j * 0.32, 0, 0.79, 0.94, 0.307, 8)
+  gem(torso, ink, 0, 3.75, 0, 0.69, 0.762, 0.62)
+  cyl(torso, metal, 0, 4.19, 0, 0.32, 1, 0.73)
   for (let s of [-1, 1]) {
-    rod(p, gold, [0, 4.1, -0.84], [s * 1.12, 5.16, -0.69], 0.211, 0.016)
-    cyl(p, metal, s * 0.47, 0.67, 0, 0.293, 0.346, 1.39)
-    box(p, ink, s * 0.47, 0.175, -0.16, 0.69, 0.374, 1.04)
+    rod(torso, gold, [0, 4.1, -0.84], [s * 1.12, 5.16, -0.69], 0.211, 0.016)
     for (let j = 0; j < 4; j++)
       box(
-        p,
+        torso,
         j === 2 ? red : metal,
         s * (1.13 - 0.066 * j),
         2.57 + j * 0.22,
@@ -400,21 +444,165 @@ export function sentinel(scene, elite = false) {
         0.264,
         1.18,
       ).rotation.z = s * 0.29
-    cyl(p, ink, s * 1.04, 2.11, 0, 0.31, 0.226, 1.19)
+    cyl(torso, ink, s * 1.04, 2.11, 0, 0.31, 0.226, 1.19)
   }
-  batch(p, 99)
-  const sword = group(root, 1.08, 2.29, -0.45)
+  batch(torso, 99)
+
+  // Dynamic glowing visor (unbatched so emissive intensity animates cleanly)
+  const visor = box(p, visorMat, 0, 3.84, -0.63, 0.91, 0.126, 0.11)
+
+  // Articulated legs for heavy stride / combat stance
+  const legs = []
+  for (let s of [-1, 1]) {
+    const leg = group(root, s * 0.47, 1.32, 0)
+    cyl(leg, metal, 0, -0.65, 0, 0.293, 0.346, 1.39)
+    box(leg, ink, 0, -1.145, -0.16, 0.69, 0.374, 1.04)
+    legs.push(leg)
+  }
+
+  // Shoulder-pivoted greatsword arm
+  const sword = group(p, 1.08, 2.38, -0.35)
   box(sword, gold, 0, 0, -0.51, 1, 0.136, 0.19)
   box(sword, 0xced3cc, 0, 0, -2.28, 0.272, 0.111, 3.55)
-  box(sword, amber, -0.14, 0, -2.32, 0.072, 0.137, 3.68)
+  box(sword, edgeMat, -0.14, 0, -2.32, 0.072, 0.137, 3.68)
+
   root.scale.setScalar(elite ? 0.69 : 1.18)
+
+  let lastT = null
+  let stridePhase = 0
+  let pRotX = 0
+  let pRotY = 0
+  let pRotZ = 0
+  let pPosY = 0
+  let swordX = 0.29
+  let swordY = 0.1
+  let swordZ = 0
+  let ringAlpha = 0
+
   return {
     root,
     pose(t, phase, timer) {
-      p.position.y = 0.06 * sin(t * 3)
-      p.rotation.x = phase === 'stagger' ? -0.47 : 0
-      sword.rotation.x = phase === 'wind' ? 1.31 : phase === 'strike' ? -0.35 : 0.29
-      sword.rotation.y = phase === 'strike' ? 1.9 - timer * 8 : phase === 'wind' ? -0.86 : 0.1
+      const dt = lastT === null ? 1 / 60 : clamp(t - lastT, 0, 0.1)
+      lastT = t
+
+      const windTotal = 1.54
+      const windFrac = phase === 'wind' ? clamp(1 - (timer ?? 0) / windTotal, 0, 1) : 0
+      const pulse = 0.5 + 0.5 * sin(t * (phase === 'wind' ? 14 + windFrac * 18 : 3))
+
+      let targetPosY = 0.05 * sin(t * 2.8)
+      let targetRotX = 0
+      let targetRotY = 0
+      let targetRotZ = 0
+      let targetSwordX = 0.29
+      let targetSwordY = 0.1
+      let targetSwordZ = 0
+      let targetVisor = 2.0
+      let targetEdge = 1.5
+      let targetRing = 0
+      let strideAmp = 0
+
+      if (phase === 'walk') {
+        stridePhase += dt * 4.8
+        strideAmp = 0.34
+        targetPosY = Math.abs(cos(stridePhase)) * 0.09
+        targetRotX = -0.09
+        targetRotY = sin(stridePhase) * 0.09
+        targetSwordX = 0.22 + sin(stridePhase) * 0.06
+        targetSwordY = 0.14
+        targetVisor = 2.4
+      } else if (phase === 'wind') {
+        // Unmistakable overhead coil-back telegraph so player can read & parry
+        targetPosY = -0.14 * windFrac + 0.04 * sin(t * 18) * windFrac
+        targetRotX = 0.18 * windFrac
+        targetRotY = -0.58 * windFrac
+        targetRotZ = -0.07 * windFrac
+        targetSwordX = lerp(0.45, 1.48, windFrac)
+        targetSwordY = lerp(-0.35, -1.05, windFrac)
+        targetSwordZ = -0.35 * windFrac
+        targetVisor = 3.2 + pulse * (3.6 + windFrac * 2.5)
+        targetEdge = 2.4 + pulse * (3.4 + windFrac * 2.6)
+        targetRing = 0.26 + windFrac * 0.58
+      } else if (phase === 'strike') {
+        const swing = clamp(1 - (timer ?? 0) / 0.39, 0, 1)
+        targetPosY = -0.18
+        targetRotX = -0.32
+        targetRotY = lerp(-0.55, 0.72, swing)
+        targetRotZ = 0.09
+        targetSwordX = -0.38
+        targetSwordY = lerp(-0.95, 1.85, Math.min(1, swing * 1.4))
+        targetSwordZ = 0.42
+        targetVisor = 7.5
+        targetEdge = 6.5
+        targetRing = (1 - swing) * 0.65
+      } else if (phase === 'stagger') {
+        targetPosY = -0.28 + 0.04 * sin(t * 7)
+        targetRotX = -0.44 + 0.06 * sin(t * 6)
+        targetRotZ = 0.14 * sin(t * 4.5)
+        targetSwordX = -0.82
+        targetSwordY = 0.55
+        targetSwordZ = 0.3
+        targetVisor = 0.45 + 0.35 * pulse
+        targetEdge = 0.3
+      } else {
+        // Vigilant idle breathing
+        targetSwordX = 0.29 + 0.04 * sin(t * 2.2)
+        targetVisor = 1.9 + 0.35 * pulse
+      }
+
+      const blend = phase === 'strike' ? 24 : phase === 'wind' ? 12 : 9
+      pPosY = damp(pPosY, targetPosY, blend, dt)
+      pRotX = damp(pRotX, targetRotX, blend, dt)
+      pRotY = damp(pRotY, targetRotY, blend, dt)
+      pRotZ = damp(pRotZ, targetRotZ, blend, dt)
+      swordX = damp(swordX, targetSwordX, blend, dt)
+      swordY = damp(swordY, targetSwordY, blend, dt)
+      swordZ = damp(swordZ, targetSwordZ, blend, dt)
+      ringAlpha = damp(ringAlpha, targetRing, 14, dt)
+
+      p.position.y = pPosY
+      p.rotation.set(pRotX, pRotY, pRotZ)
+      sword.rotation.set(swordX, swordY, swordZ)
+
+      // Articulate legs (brace wide during wind/strike, stride during walk)
+      for (let i = 0; i < 2; i++) {
+        const s = i ? 1 : -1
+        const targetLegX =
+          phase === 'walk'
+            ? s * sin(stridePhase) * strideAmp
+            : phase === 'wind'
+              ? s * 0.28 * windFrac
+              : phase === 'strike'
+                ? -s * 0.38
+                : phase === 'stagger'
+                  ? 0.18
+                  : 0
+        legs[i].rotation.x = damp(legs[i].rotation.x, targetLegX, 11, dt)
+      }
+
+      // Emissive color flare shifts toward bright white-amber at peak parry timing
+      if (phase === 'wind' && windFrac > 0.65) {
+        visorMat.emissive.setHex(0xffd27a)
+        edgeMat.emissive.setHex(0xffd27a)
+        telegraphMat.color.setHex(0xffdd66)
+      } else if (phase === 'strike') {
+        visorMat.emissive.setHex(0xffffff)
+        edgeMat.emissive.setHex(0xffffff)
+        telegraphMat.color.setHex(0xff4221)
+      } else {
+        visorMat.emissive.setHex(baseVisorCol)
+        edgeMat.emissive.setHex(baseVisorCol)
+        telegraphMat.color.setHex(baseVisorCol)
+      }
+      visorMat.emissiveIntensity = damp(visorMat.emissiveIntensity, targetVisor, 14, dt)
+      edgeMat.emissiveIntensity = damp(edgeMat.emissiveIntensity, targetEdge, 14, dt)
+      visor.scale.y = phase === 'wind' ? 1 + windFrac * 0.35 : 1
+
+      telegraphRing.visible = ringAlpha > 0.02
+      if (telegraphRing.visible) {
+        telegraphMat.opacity = ringAlpha
+        const s = phase === 'wind' ? 0.72 + windFrac * 0.68 : 1.48
+        telegraphRing.scale.setScalar(s)
+      }
     },
   }
 }

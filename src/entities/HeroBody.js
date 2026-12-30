@@ -87,7 +87,7 @@ export function buildHeroBody(B, detail = 'high') {
     if (y > 1.03 && Math.abs(cs) > 0.93) col = ACCENT;
     if (y > 1.5) col = SKIN;
     return [x, z, col];
-  }, (y) => chain(y, B.pelvis, [[1.05, B.spineLower, 0.045], [1.17, B.spineUpper, 0.05], [1.3, B.chest, 0.055], [1.53, B.neck, 0.025]]));
+  }, (y) => chain(y, B.pelvis, [[1.05, B.spineLower, 0.055], [1.17, B.spineUpper, 0.055], [1.3, B.chest, 0.06], [1.53, B.neck, 0.03]]));
 
   surface(g, 1.49, 1.66, 12, 24, (y, a) => {
     const r = table([[1.49, 0.072], [1.53, 0.056], [1.62, 0.052], [1.66, 0.05]], y)[1];
@@ -106,7 +106,7 @@ export function buildHeroBody(B, detail = 'high') {
         - 0.07 * gauss(y, 1.355, 0.012) * out;                  // deltoid insertion
       const xc = side * table([[1.4, 0.197], [1.495, 0.165]], y)[1];
       return [xc + cs * r * k, sn * r * k, SKIN];
-    }, (y) => chain(y, B['hand' + S], [[0.915, B['forearm' + S], 0.025], [1.17, B['upperArm' + S], 0.05], [1.45, B['clavicle' + S], 0.055]]));
+    }, (y) => chain(y, B['hand' + S], [[0.915, B['forearm' + S], 0.028], [1.17, B['upperArm' + S], 0.058], [1.44, B['clavicle' + S], 0.065]]));
 
     surface(g, 0.09, 0.975, rows, seg, (y, a) => {
       const r = table(LEG, y)[1];
@@ -117,7 +117,7 @@ export function buildHeroBody(B, detail = 'high') {
         + 0.06 * gauss(y, 0.5, 0.025) * Math.max(0, sn);        // knee cap
       const pad = Math.abs(y - 0.5) < 0.055 && sn > 0.45;
       return [side * 0.095 + cs * r * k, sn * r * k * 1.04, pad ? PAD : TROUSER];
-    }, (y) => chain(y, B['foot' + S], [[0.11, B['shin' + S], 0.035], [0.5, B['thigh' + S], 0.06], [0.93, B.pelvis, 0.07]]));
+    }, (y) => chain(y, B['foot' + S], [[0.11, B['shin' + S], 0.042], [0.5, B['thigh' + S], 0.072], [0.93, B.pelvis, 0.078]]));
   }
   return g.finish(1);
 }
