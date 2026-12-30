@@ -17,8 +17,9 @@ export class LootFoodSystem {
   eatTimer = 0
   lootedIds = new Set()
 
-  constructor(scene, savedLooted = [], savedFood = 2) {
+  constructor(scene, savedLooted = [], savedFood = 2, onOpen = null) {
     this.scene = scene
+    this.onOpen = typeof onOpen === 'function' ? onOpen : null
     this.foodCount = Number.isFinite(savedFood) ? savedFood : 2
     if (Array.isArray(savedLooted)) {
       for (const id of savedLooted) this.lootedIds.add(id)
@@ -73,6 +74,7 @@ export class LootFoodSystem {
     chest.opened = true
     chest.shimmer.visible = false
     this.lootedIds.add(chest.id)
+    this.onOpen?.(chest)
     const gain = 1 + (Math.random() > 0.45 ? 1 : 0)
     this.foodCount += gain
     const name = FOOD_ITEMS[Math.floor(Math.random() * FOOD_ITEMS.length)]

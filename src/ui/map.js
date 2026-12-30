@@ -918,6 +918,29 @@ export class TacticalMap {
       c.lineTo(220, n)
       c.stroke()
     }
+    const cm = game.chunkManager
+    if (cm?.showBorders) {
+      const cs = cm.chunkSize || 96
+      c.strokeStyle = 'rgba(70, 237, 228, 0.45)'
+      c.lineWidth = 1.15 / k
+      for (let n = Math.floor(-640 / cs) * cs; n <= 288; n += cs) {
+        c.beginPath()
+        c.moveTo(n, -480)
+        c.lineTo(n, 288)
+        c.stroke()
+      }
+      for (let n = Math.floor(-480 / cs) * cs; n <= 288; n += cs) {
+        c.beginPath()
+        c.moveTo(-672, n)
+        c.lineTo(288, n)
+        c.stroke()
+      }
+      c.fillStyle = 'rgba(255, 213, 104, 0.14)'
+      c.strokeStyle = gold
+      c.lineWidth = 2.0 / k
+      c.fillRect(cm.playerCx * cs, cm.playerCz * cs, cs, cs)
+      c.strokeRect(cm.playerCx * cs, cm.playerCz * cs, cs, cs)
+    }
     for (let [target, color] of [
       [goal, gold],
       [waypoint, blue],

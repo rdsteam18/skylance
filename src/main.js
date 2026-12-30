@@ -11,6 +11,7 @@ import { Sound } from './core/audio.js'
 import { rigBatches, setTSLMode } from './core/kit.js'
 import { createRenderer, createStudioEnvironment, precompileScene } from './core/renderer.js'
 import { InteriorZoneManager } from './world/InteriorZoneManager.js'
+import { ChunkManager } from './world/ChunkManager.js'
 import { detectHardware } from './core/quality.js'
 import { PerformanceGovernor } from './core/PerformanceGovernor.js'
 import { graphics } from './core/graphics.js'
@@ -191,9 +192,18 @@ async function main() {
     setQuality: (q) => {
       settings.quality = q
       gfx.apply()
+      game.chunkManager?.setTier?.(game.graphics.tier)
       game.save()
     },
+    getChunkStats: () => game.chunkManager?.getStats?.() || null,
+    setChunkViewDistance: (v) => game.chunkManager?.setViewDistance?.(v),
+    setChunkBorders: (on) => game.chunkManager?.setShowBorders?.(on),
   })
+  // Minecraft-style 3-ring dynamic chunk streaming (96m chunks over 2400x2400m world)
+  const chunkManager = (game.chunkManager = new ChunkManager(scene, game, {
+    tier: game.graphics.tier,
+    isWebGPU: isWebGPURenderer,
+  }))
   // Warm cached PBR material set for active tier
   game.pbrFactory = pbrFactory
   game.pbrInspector = pbrInspector
@@ -207,8 +217,15 @@ async function main() {
   const villages = (game.villages = buildRegionalVillages(scene, blocks))
   game.houses = villages.houses
   const frontier = frontierExpansion(scene, game, blocks)
-  game.loot = new LootFoodSystem(scene, saved?.looted || [], saved?.food ?? 2)
+  game.loot = new LootFoodSystem(
+    scene,
+    saved?.looted || [],
+    saved?.food ?? 2,
+    (chest) => chunkManager.markChestOpened(chest.pos.x, chest.pos.z, chest.id),
+  )
   for (const h of game.houses) game.loot.addChest(h.chestSpawn)
+  chunkManager.registerHouses(game.houses)
+  chunkManager.registerChests(game.loot.chests)
   // Second scheduled Passenger Express Train ("The Frontier Line") + multi-species alpha-cutout trees
   const express = (game.express = new PassengerTrainSystem(scene))
   game.spatialPlanner = new WorldSpatialPlanner()
@@ -403,16 +420,22 @@ async function main() {
     }
     canvas.addEventListener('pointerdown', enterMobileFS, { once: true })
   }
-  addEventListener('pagehide', () => game.save())
+  addEventListener('pagehide', () => {
+    chunkManager.saveDeltas()
+    game.save()
+  })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       mobileHud?.releaseAll?.()
       input.clear()
       sound.ctx?.suspend()
+      chunkManager.saveDeltas()
       game.save()
     } else sound.ctx?.resume()
   })
-  await progress(88, 'Pre-compiling shaders for zero-stutter combat…')
+  await progress(85, 'Streaming 3×3 spawn chunks…')
+  await chunkManager.prewarm(game.pos.x, game.pos.z, renderer, camera)
+  await progress(89, 'Pre-compiling shaders for zero-stutter combat…')
   game.tick(1 / 60)
   game.cam.update(1, game)
   try {
@@ -471,6 +494,7 @@ async function main() {
       if (game.inInterior && game.interiorName === 'Grand Throne Hall' && sky?.sky) {
         sky.sky.visible = true
       }
+      chunkManager.update(dt, game.view === 'drone' ? game.cam.free : game.pos, game)
       westVillage.update(dt, game.pos)
       // Staggered ambient/scenery updates (even/odd frames -> eliminates main-thread stutter spikes!)
       if (frameCount % 2 === 0) {

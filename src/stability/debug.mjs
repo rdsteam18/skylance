@@ -92,7 +92,16 @@ export function createCollisionOverlay(scene, getColliders) {
   }
 }
 
-export function createDebugDrawer({ teleport, setWireframes, setQuality, setPBRMode, parent = document.body }) {
+export function createDebugDrawer({
+  teleport,
+  setWireframes,
+  setQuality,
+  setPBRMode,
+  getChunkStats,
+  setChunkViewDistance,
+  setChunkBorders,
+  parent = document.body,
+}) {
   const host = document.createElement('aside')
   host.setAttribute('aria-label', 'Developer tools')
   host.hidden = true
@@ -111,29 +120,62 @@ export function createDebugDrawer({ teleport, setWireframes, setQuality, setPBRM
         padding: 9px; border-radius: 7px; font: inherit; cursor: pointer; }
       button:hover,button:focus-visible { background: #395169; }
       header button { padding: 3px 9px; }
-      output { display: block; color: #8afad3; font: 14px monospace; margin: 14px 0; }
+      output { display: block; color: #8afad3; font: 13px monospace; margin: 12px 0; }
       nav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 7px 0 14px; }
       nav button:last-child { grid-column: 1/-1; }
       .tiers, .pbr { display: flex; gap: 4px; margin: 6px 0 12px; }
       .tiers button, .pbr button { flex: 1; padding: 6px 4px; font-size: 12px; }
+      .chunks { margin: 10px 0 12px; padding: 9px 10px; border-radius: 8px;
+        border: 1px solid #46ede444; background: #0c1724; font-size: 12px; }
+      .chunks strong { color: #46ede4; display: block; margin-bottom: 4px; }
+      .chunks .cstat { font-family: monospace; color: #e2f5ff; margin-bottom: 6px; }
+      .chunks input[type=range] { width: 100%; margin: 4px 0; }
+      .chunks label { display: block; margin-top: 4px; }
       small { color: #ffc76a; display: block; }
       input { accent-color: #8afad3; vertical-align: middle; }
     </style>
     <section>
       <header><strong>Developer tools</strong><button aria-label="Close">×</button></header>
       <output>Measuring FPS and draw calls…</output>
+      <div class="chunks" hidden>
+        <strong>Chunk streaming</strong>
+        <div class="cstat">Active: — · Queued: —</div>
+        <label>Render distance: <b class="cdist">2</b> chunks
+          <input type="range" class="crange" min="1" max="5" step="1" value="2">
+        </label>
+        <label><input type="checkbox" class="cborders"> Chunk borders (F3+G)</label>
+      </div>
       Graphics tier
       <div class="tiers"></div>
       PBR inspector
       <div class="pbr"></div>
       Quick teleport
       <nav></nav>
-      <label><input type="checkbox"> Collision wireframes</label>
+      <label><input type="checkbox" class="cwire"> Collision wireframes</label>
       <small role="status"></small>
     </section>`
   const status = root.querySelector('small')
   const stats = root.querySelector('output')
-  const toggle = root.querySelector('input')
+  const toggle = root.querySelector('.cwire')
+  const chunkBox = root.querySelector('.chunks')
+  const chunkStat = root.querySelector('.cstat')
+  const chunkRange = root.querySelector('.crange')
+  const chunkDistLbl = root.querySelector('.cdist')
+  const chunkBorders = root.querySelector('.cborders')
+
+  if (getChunkStats || setChunkViewDistance || setChunkBorders) {
+    chunkBox.hidden = false
+    chunkRange.oninput = () => {
+      const v = Number(chunkRange.value)
+      chunkDistLbl.textContent = String(v)
+      setChunkViewDistance?.(v)
+      status.textContent = 'Render distance: ' + v + ' chunks'
+    }
+    chunkBorders.onchange = () => {
+      setChunkBorders?.(chunkBorders.checked)
+      status.textContent = 'Chunk borders: ' + (chunkBorders.checked ? 'ON' : 'OFF')
+    }
+  }
   if (setQuality) {
     const tiersEl = root.querySelector('.tiers')
     for (const [val, label] of [['-1', 'Auto'], ['0', 'Pot'], ['1', 'Low'], ['2', 'Med'], ['3', 'Ult']]) {
@@ -176,13 +218,43 @@ export function createDebugDrawer({ teleport, setWireframes, setQuality, setPBRM
   for (const type of ['pointerdown', 'mousedown', 'click', 'wheel', 'touchstart', 'touchmove']) {
     host.addEventListener(type, event => event.stopPropagation())
   }
+  let f3Held = false
+  function keyup(event) {
+    if (event.code === 'F3') f3Held = false
+  }
+  function refreshChunks() {
+    if (!getChunkStats) return
+    const cs = getChunkStats()
+    if (!cs) return
+    chunkStat.textContent = `(${cs.cx},${cs.cz}) · Active: ${cs.activeChunks} (R1:${cs.ring1} R2:${cs.ring2}) · Queued: ${cs.queuedChunks}`
+    if (document.activeElement !== chunkRange) {
+      chunkRange.value = String(cs.viewDistance)
+      chunkDistLbl.textContent = String(cs.viewDistance)
+    }
+    chunkBorders.checked = !!cs.showBorders
+  }
   function keydown(event) {
     const target = event.composedPath?.()[0] ?? event.target
+    if (event.code === 'F3') {
+      f3Held = true
+      return
+    }
+    if (f3Held && event.code === 'KeyG' && setChunkBorders) {
+      chunkBorders.checked = !chunkBorders.checked
+      setChunkBorders(chunkBorders.checked)
+      status.textContent = 'Chunk borders: ' + (chunkBorders.checked ? 'ON' : 'OFF')
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return
+    }
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
-        target?.isContentEditable || target?.matches?.('textarea, select, input:not([type=checkbox])')) return
+        target?.isContentEditable || target?.matches?.('textarea, select, input:not([type=checkbox]):not([type=range])')) return
     if (['Backquote', 'BracketLeft'].includes(event.code) || ['~', '`', '['].includes(event.key)) {
       host.hidden = !host.hidden
-      if (!host.hidden) { try { document.exitPointerLock?.() } catch {} }
+      if (!host.hidden) {
+        refreshChunks()
+        try { document.exitPointerLock?.() } catch {}
+      }
     } else if (!host.hidden && event.key === 'Escape') {
       host.hidden = true
     } else return
@@ -192,9 +264,13 @@ export function createDebugDrawer({ teleport, setWireframes, setQuality, setPBRM
   let last = null
   let frames = 0
   window.addEventListener('keydown', keydown, true)
+  window.addEventListener('keyup', keyup, true)
   parent.append(host)
   return {
-    show(open = true) { host.hidden = !open },
+    show(open = true) {
+      host.hidden = !open
+      if (open) refreshChunks()
+    },
     sample(now, calls, extra = '') {
       if (!Number.isFinite(now)) return
       if (last === null || now - last > 1500) {
@@ -205,13 +281,18 @@ export function createDebugDrawer({ teleport, setWireframes, setQuality, setPBRM
       frames++
       if (now - last < 400) return
       const fps = Math.round(frames * 1000 / (now - last))
-      if (!host.hidden) stats.textContent = fps + ' FPS · ' + calls + ' draw calls' + (extra ? ' · ' + extra : '')
+      if (!host.hidden) {
+        stats.textContent = fps + ' FPS · ' + calls + ' draw calls' + (extra ? ' · ' + extra : '')
+        refreshChunks()
+      }
       last = now
       frames = 0
     },
     dispose() {
       window.removeEventListener('keydown', keydown, true)
+      window.removeEventListener('keyup', keyup, true)
       if (toggle.checked) setWireframes?.(false)
+      if (chunkBorders.checked) setChunkBorders?.(false)
       host.remove()
     },
   }

@@ -247,8 +247,15 @@ export function buildRegionalVillages(scene, blocks) {
   // Render all market & harbor crates in a SINGLE draw call!
   addInstancedCrates(scene, cratePositions)
 
+  for (const h of houses) {
+    const p = h?.worldPos
+    if (p) h.chunkKey = `${Math.floor(p.x / 96)},${Math.floor(p.z / 96)}`
+  }
+
   return {
     houses,
+    plaza,
+    animProps,
     cratePositions,
     stations: VILLAGE_STATIONS,
     update(dt, playerPos = null) {

@@ -290,3 +290,31 @@ export function runHydraulicErosion(
 
   return { height, flow: smoothFlow, splatTexture }
 }
+
+/**
+ * Samples a deterministic (segments+1) x (segments+1) height + slope grid
+ * for a single world-space chunk `(cx, cz)` of width `chunkSize`.
+ */
+export function sampleChunkHeightGrid(cx, cz, chunkSize = 96, segments = 16, heightFn) {
+  const n = segments + 1
+  const count = n * n
+  const heights = new Float32Array(count)
+  const slopes = new Float32Array(count)
+  const x0 = cx * chunkSize
+  const z0 = cz * chunkSize
+  const step = chunkSize / segments
+
+  for (let j = 0; j < n; j++) {
+    const z = z0 + j * step
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * step
+      const idx = j * n + i
+      const y = heightFn(x, z)
+      heights[idx] = y
+      const yx = heightFn(x + 1, z)
+      const yz = heightFn(x, z + 1)
+      slopes[idx] = Math.abs(y - yx) + Math.abs(y - yz)
+    }
+  }
+  return { size: n, heights, slopes }
+}
