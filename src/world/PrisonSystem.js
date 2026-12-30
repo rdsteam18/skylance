@@ -29,6 +29,56 @@ function safeGroundY(x, z, fallback = 0) {
   }
 }
 
+function releaseControls(game) {
+  if (!game) return
+  game.mobileHud?.releaseAll?.()
+  game.input?.clear?.()
+  game.input?._resetTouch?.()
+  if (game.input) game.input.attackHeld = false
+  if (game.a) game.a.guard = 0
+}
+
+function unpauseGame(game) {
+  if (!game) return
+  if (game.panel) {
+    if (typeof game.menu === 'function') game.menu('')
+    else game.panel = ''
+  }
+  if (game.view && game.view !== 'play') game.view = 'play'
+  const ownDesc = Object.getOwnPropertyDescriptor(game, 'paused')
+  const protoDesc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(game) || {}, 'paused')
+  const desc = ownDesc || protoDesc
+  if (!desc || desc.set || ('value' in desc && desc.writable)) {
+    try {
+      game.paused = false
+    } catch {}
+  }
+  if (game.hitStop > 0) game.hitStop = 0
+  if (game.input?.uiOpen) game.input.setUIOpen?.(false)
+}
+
+function resetHeroPose(game) {
+  const root = game?.hero?.hunter?.root || game?.hero?.root
+  if (root) root.rotation.x = 0
+}
+
+function syncCrimeClear(game) {
+  const crime = game?.crimeSystem
+  if (!crime) return
+  if (crime.state !== 'CLEAR' && typeof crime.clear === 'function') {
+    crime.clear(game)
+  } else {
+    crime.state = 'CLEAR'
+    crime.stars = 0
+    crime.slowMoTimer = 0
+    crime.timeScale = 1
+    crime._captureFinalized = false
+    crime._dragElapsed = 0
+    crime.dragStage = null
+    crime._syncKarmaHud?.(false)
+  }
+}
+
 function disposeObject3D(root) {
   const geometries = new Set()
   const materials = new Set()
@@ -59,6 +109,7 @@ export class PrisonSystem {
     this.floorY = this.groundY - 5.0
 
     // Jail state
+    this.state = 'CLEAR'
     this.imprisoned = false
     this.wallBroken = false
     this.wallHp = WALL_MAX_HP
@@ -372,7 +423,7 @@ export class PrisonSystem {
     this._buildBarSegment(CORRIDOR_X1, -4, 0)
     this._buildHingedCellDoor(CORRIDOR_X1, -6, 1, false)
 
-    // Pip lockpick sparkle indicator by player cell lock (visible when pipReady)
+    // Emul lockpick sparkle indicator by player cell lock (visible when pipReady)
     const sparkGeo = this._trackGeo(new THREE.OctahedronGeometry(0.18, 0))
     this.pipIndicator = new THREE.Mesh(sparkGeo, this.keyGlowMat)
     this.pipIndicator.position.set(CORRIDOR_X0 + 0.35, 1.35, -14.2)
@@ -610,6 +661,7 @@ export class PrisonSystem {
 
   _releaseTo(game, target, method, message) {
     this.imprisoned = false
+    this.state = 'CLEAR'
     this.escapeMethod = method
     this.doorOpen = true
     this.doorTargetAngle = DOOR_OPEN_ANGLE
@@ -622,11 +674,29 @@ export class PrisonSystem {
     if (game) {
       const y = safeGroundY(target.x, target.z, target.y ?? this.groundY)
       game.pos?.set?.(target.x, y, target.z)
+      game.state?.relocate?.(game.pos)
       game.vy = 0
       game.velocity?.set?.(0, 0, 0)
+      if (game.a) game.a.speed = 0
       if (game.cam) game.cam.snap = true
       if (game.maxHp != null) game.hp = game.maxHp
-      if (game.law) game.law.state = 'CLEAR'
+      if (game.lawSystem) {
+        game.lawSystem.state = 'CLEAR'
+        game.lawSystem.stars = 0
+        game.lawSystem.reason = ''
+        game.lawSystem.banner = ''
+        game.lawSystem.bannerTimer = 0
+        game.lawSystem.pipTimer = 0
+        game.lawSystem.pipReadyNotified = false
+        game.lawSystem.wallHp = WALL_MAX_HP
+        game.lawSystem.hasKey = false
+        game.lawSystem._clearOfficers?.()
+      }
+      if (game.law && game.law !== game.lawSystem) game.law.state = 'CLEAR'
+      syncCrimeClear(game)
+      resetHeroPose(game)
+      releaseControls(game)
+      unpauseGame(game)
       game.karma = 0
       game.say?.(message, 5.5)
     }
@@ -634,6 +704,7 @@ export class PrisonSystem {
 
   imprison(game) {
     this.imprisoned = true
+    this.state = 'JAILED'
     this.escapeMethod = null
     this.wallBroken = false
     this.wallHp = WALL_MAX_HP
@@ -649,16 +720,42 @@ export class PrisonSystem {
     this._clearRubble()
     this._confiscateEvidence(game)
 
+    releaseControls(game)
+    resetHeroPose(game)
+
     if (game?.pos) {
       game.pos.set(this.playerCellSpawn.x, this.playerCellSpawn.y, this.playerCellSpawn.z)
     }
     if (game) {
       game.vy = 0
       game.velocity?.set?.(0, 0, 0)
+      if (game.a) game.a.speed = 0
       if (game.cam) game.cam.snap = true
-      if (game.law) game.law.state = 'JAILED'
+      if (game.lawSystem) {
+        game.lawSystem.state = 'JAILED'
+        game.lawSystem.stars = 0
+        game.lawSystem.pipTimer = this.pipTimer
+        game.lawSystem.pipReadyNotified = false
+        game.lawSystem.wallHp = this.wallHp
+        game.lawSystem.hasKey = false
+        game.lawSystem.banner = 'BUSTED — ARRESTED BY ROYAL GUARD'
+        game.lawSystem.bannerTimer = 8
+        game.lawSystem._clearOfficers?.()
+      }
+      if (game.law && game.law !== game.lawSystem) game.law.state = 'JAILED'
+      if (game.crimeSystem) {
+        game.crimeSystem.state = 'CAPTURED'
+        game.crimeSystem.stars = 0
+        game.crimeSystem.timeScale = 1
+        game.crimeSystem.slowMoTimer = 0
+        game.crimeSystem._dragElapsed = 0
+        game.crimeSystem.dragStage = null
+        game.crimeSystem._captureFinalized = true
+        game.crimeSystem._clearStandaloneSquad?.()
+        game.crimeSystem._syncKarmaHud?.(false)
+      }
       game.say?.(
-        'Imprisoned in the Bastion Prison! Escape via (1) Break the cracked wall, (2) Steal the jailer key, (3) Wait for Pip\'s lockpick, or (4) Pay bail (100 Gold / 50 Shards).',
+        'Imprisoned in the Bastion Prison! Escape via (1) Break the cracked wall, (2) Steal the jailer key, (3) Wait for Emul\'s lockpick, or (4) Pay bail (100 Gold / 50 Shards).',
         8,
       )
     }
@@ -706,8 +803,8 @@ export class PrisonSystem {
   pipRescue(game) {
     if (this.imprisoned && this.pipTimer > 0) {
       const wait = Math.ceil(this.pipTimer)
-      game?.say?.(`Hold tight! Pip needs ${wait}s more to slip the lockpick through the bars.`, 3.5)
-      return { ok: false, method: 'pip', message: `Pip needs ${wait}s more.` }
+      game?.say?.(`Hold tight! Emul needs ${wait}s more to slip the lockpick through the bars.`, 3.5)
+      return { ok: false, method: 'pip', message: `Emul needs ${wait}s more.` }
     }
     this.doorOpen = true
     this.doorTargetAngle = DOOR_OPEN_ANGLE
@@ -716,9 +813,13 @@ export class PrisonSystem {
       game,
       this.courtyardExit,
       'pip',
-      'Pip picked the cell lock and cracked open the Evidence Chest — you\'re free!',
+      'Emul picked the cell lock and cracked open the Evidence Chest — you\'re free!',
     )
     return { ok: true, method: 'pip', exit: { ...this.courtyardExit } }
+  }
+
+  emulRescue(game) {
+    return this.pipRescue(game)
   }
 
   payBail(game) {
@@ -748,13 +849,13 @@ export class PrisonSystem {
   update(dt = 0.016, time = 0, game = null) {
     const safeDt = Math.min(Math.max(dt, 0), 0.1)
 
-    // Pip rescue countdown while imprisoned
+    // Emul rescue countdown while imprisoned
     if (this.imprisoned && this.pipTimer > 0) {
       this.pipTimer = Math.max(0, this.pipTimer - safeDt)
       if (this.pipTimer === 0 && !this.pipReady) {
         this.pipReady = true
         if (this.pipIndicator) this.pipIndicator.visible = true
-        game?.say?.('Pip is at the bars with a lockpick! Trigger pipRescue() to break out.', 5)
+        game?.say?.('Emul is at the bars with a lockpick! Trigger emulRescue() to break out.', 5)
       }
     }
 

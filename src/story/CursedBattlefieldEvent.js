@@ -13,6 +13,8 @@ import * as T from 'three'
 import { floorAt } from '../world/terrain.js'
 
 export const ASHFALL_VALLEY = Object.freeze({ x: -380, z: -140, radius: 52 })
+const ASHFALL_ACTIVE_RADIUS = 140.0
+const ASHFALL_ACTIVE_RADIUS_SQ = ASHFALL_ACTIVE_RADIUS * ASHFALL_ACTIVE_RADIUS
 const SAVE_KEY = 'skylanceAshfallWins'
 
 function playWarHorn() {
@@ -303,6 +305,8 @@ export class CursedBattlefieldEvent {
     this.warActive = true
     this.active = true
     this.wave = 1
+    if (this.root) this.root.visible = true
+    if (this.unitRoot) this.unitRoot.visible = true
     this._clearUnits()
 
     const tier = game?.graphics?.tier || 'Medium'
@@ -470,16 +474,32 @@ export class CursedBattlefieldEvent {
   }
 
   update(dt, time, game) {
+    const pPos = game?.pos
+    if (!pPos) return
+
+    const dxCenter = pPos.x - this.center.x
+    const dzCenter = pPos.z - this.center.z
+    const distSq = dxCenter * dxCenter + dzCenter * dzCenter
+    const playerInside = !!(
+      game.inInterior === true ||
+      game.isIndoors === true ||
+      game.castle?.belowGround?.(pPos.x, pPos.z, pPos.y)
+    )
+    const isActiveRange = !playerInside && distSq <= ASHFALL_ACTIVE_RADIUS_SQ
+
+    // Cull valley landmark and pause active war event cleanly when far or indoors
+    if (this.root) this.root.visible = isActiveRange
+    if (this.unitRoot) this.unitRoot.visible = this.warActive && isActiveRange
+    if (!isActiveRange) return
+
     if (this.sealMesh) {
       this.sealMesh.rotation.y = time * 1.1
       this.sealMesh.position.y = 2.1 + Math.sin(time * 2.2) * 0.2
     }
-    const pPos = game?.pos
-    if (!pPos) return
 
-    if (!this.warActive && !this._warned && Math.hypot(pPos.x - this.center.x, pPos.z - this.center.z) < 28) {
+    if (!this.warActive && !this._warned && distSq < 28 * 28) {
       this._warned = true
-      game?.say?.('Pip: "Be careful! That crimson altar seals Ashfall’s cursed army. Touch it with [F] when you’re ready for war!"', 5.5)
+      game?.say?.('Emul: "Be careful! That crimson altar seals Ashfall’s cursed army. Touch it with [F] when you’re ready for war!"', 5.5)
     }
     if (!this.warActive) return
 

@@ -13,13 +13,35 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
  const location=V(Infinity,0,0)
  let foliage,vegetationRoot,grass,matrices,colors,staticBatches=[],profile,treeBlocks=[]
  const drs=new AdaptiveResolution(ratio=>renderer.setPixelRatio(ratio))
- const status=game.graphics={drs,hardware}
+ const isMobileUA=typeof navigator!=='undefined'&&/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+ if('outputColorSpace' in renderer)renderer.outputColorSpace=T.SRGBColorSpace
+ const status=game.graphics={
+  drs,
+  hardware,
+  maxAnisotropy,
+  getStats:()=>({
+   tier:status.tier,
+   pixelRatio:renderer.getPixelRatio?.()??drs.ratio??1,
+   colorSpace:renderer.outputColorSpace,
+   shadowMapType:renderer.shadowMap?.type,
+   shadowEnabled:!!renderer.shadowMap?.enabled,
+   calls:renderer.info?.render?.calls??0,
+   triangles:renderer.info?.render?.triangles??0,
+   geometries:renderer.info?.memory?.geometries??0,
+   textures:renderer.info?.memory?.textures??0,
+   programs:renderer.info?.programs?.length??0,
+  }),
+ }
  const shadows=blobShadows(scene,game)
  function resize(){
-  camera.aspect=innerWidth/innerHeight
+  const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
+  camera.aspect=w/h
   camera.updateProjectionMatrix()
-  drs.configure(profile,innerWidth,innerHeight,devicePixelRatio)
-  renderer.setSize(innerWidth,innerHeight,false)
+  const isMobile=!!hardware?.mobile||isMobileUA||Math.min(w,h)<=600
+  const maxDpr=Math.min(devicePixelRatio||1,isMobile?1.5:2)
+  status.pixelRatioCap=maxDpr
+  drs.configure(profile,w,h,maxDpr)
+  renderer.setSize(w,h,false)
  }
  function apply(){
   const tier=selectedTier(game.settings.quality,hardware)
@@ -50,8 +72,12 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   }
   status.format=materials(profile)
   location.x=Infinity
-  camera.far=profile.far;scene.fog.density=profile.fog
+  camera.far=profile.far;if(!game.inInterior)scene.fog.density=profile.fog
   renderer.shadowMap.enabled=full;renderer.shadowMap.autoUpdate=full
+  if(full){
+   if(renderer.shadowMap.type!==T.PCFSoftShadowMap)renderer.shadowMap.type=T.PCFSoftShadowMap
+   renderer.shadowMap.needsUpdate=true
+  }
   sky.light.castShadow=full;sky.setEnvironment(full)
   scene.traverse(o=>{
    if(o.isPointLight||o.isSpotLight)o.layers.mask=full?1:0
@@ -62,6 +88,7 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   resize()
  }
  function cull(){
+  if(game.inInterior)return
   const pos=camera.position,full=!!profile.shadow
   for(const c of land.chunks)c.visible=c.position.distanceTo(pos)<Math.min(camera.far+48,380)
   for(const o of [...game.rides,...game.crowd,...game.train.cars])o.root.visible=(o.alive!==false)&&o.root.position.distanceTo(pos)<(full?111:o.id?78:62)
@@ -91,16 +118,20 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
 }
 
 // The main actors have their own contact discs. Batch small objects into one draw.
+const MAX_BLOB_SHADOWS=96
 function blobShadows(scene,game){
  const material=new T.MeshBasicMaterial({map:spriteMap(),transparent:true,depthWrite:false,color:0x211419,opacity:.76})
  const geometry=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
- const batch=new T.InstancedMesh(geometry,material,96)
+ const batch=new T.InstancedMesh(geometry,material,MAX_BLOB_SHADOWS)
+ batch.name='blob_shadows'
+ batch.castShadow=false
+ batch.receiveShadow=false
  batch.frustumCulled=false
  const matrix=new T.Matrix4()
  batch.userData.update=()=>{
   let count=0
   function add(obj,width,depth,y){
-   if(!obj.visible||count>=96)return
+   if(!obj.visible||count>=MAX_BLOB_SHADOWS)return
    const p=obj.position
    matrix.makeScale(width,1,depth).setPosition(p.x,y,p.z)
    batch.setMatrixAt(count++,matrix)
@@ -109,6 +140,7 @@ function blobShadows(scene,game){
   for(const {root} of game.crowd)add(root,1.56,1.42,root.position.y+.01)
   for(const {p} of game.cars)add(p,3.6,6.1,p.position.y+.02)
   for(const {root} of game.train.cars)add(root,5,14,root.position.y-.21)
+  if(batch.count===0&&count===0)return
   batch.count=count;batch.instanceMatrix.needsUpdate=true
  }
  scene.add(batch);return batch

@@ -23,6 +23,56 @@ function safeGroundY(x, z, fallback = 0) {
   }
 }
 
+function releaseControls(game) {
+  if (!game) return
+  game.mobileHud?.releaseAll?.()
+  game.input?.clear?.()
+  game.input?._resetTouch?.()
+  if (game.input) game.input.attackHeld = false
+  if (game.a) game.a.guard = 0
+}
+
+function unpauseGame(game) {
+  if (!game) return
+  if (game.panel) {
+    if (typeof game.menu === 'function') game.menu('')
+    else game.panel = ''
+  }
+  if (game.view && game.view !== 'play') game.view = 'play'
+  const ownDesc = Object.getOwnPropertyDescriptor(game, 'paused')
+  const protoDesc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(game) || {}, 'paused')
+  const desc = ownDesc || protoDesc
+  if (!desc || desc.set || ('value' in desc && desc.writable)) {
+    try {
+      game.paused = false
+    } catch {}
+  }
+  if (game.hitStop > 0) game.hitStop = 0
+  if (game.input?.uiOpen) game.input.setUIOpen?.(false)
+}
+
+function resetHeroPose(game) {
+  const root = game?.hero?.hunter?.root || game?.hero?.root
+  if (root) root.rotation.x = 0
+}
+
+function syncCrimeClear(game) {
+  const crime = game?.crimeSystem
+  if (!crime) return
+  if (crime.state !== 'CLEAR' && typeof crime.clear === 'function') {
+    crime.clear(game)
+  } else {
+    crime.state = 'CLEAR'
+    crime.stars = 0
+    crime.slowMoTimer = 0
+    crime.timeScale = 1
+    crime._captureFinalized = false
+    crime._dragElapsed = 0
+    crime.dragStage = null
+    crime._syncKarmaHud?.(false)
+  }
+}
+
 export class LawAndJailSystem {
   state = 'CLEAR' // 'CLEAR' | 'WANTED' | 'JAILED'
   stars = 0
@@ -246,6 +296,27 @@ export class LawAndJailSystem {
     this.bannerTimer = 8
 
     this._clearOfficers()
+    releaseControls(game)
+    resetHeroPose(game)
+
+    if (game?.crimeSystem) {
+      game.crimeSystem.state = 'CAPTURED'
+      game.crimeSystem.stars = 0
+      game.crimeSystem.timeScale = 1
+      game.crimeSystem.slowMoTimer = 0
+      game.crimeSystem._dragElapsed = 0
+      game.crimeSystem.dragStage = null
+      game.crimeSystem._captureFinalized = true
+      game.crimeSystem._clearStandaloneSquad?.()
+      game.crimeSystem._syncKarmaHud?.(false)
+    }
+
+    if (game?.prisonSystem && !game.prisonSystem.imprisoned && typeof game.prisonSystem.imprison === 'function') {
+      game.prisonSystem.imprison(game)
+      game.toast = this.banner
+      game.toastTime = 5
+      return
+    }
 
     const cellX = this.castleOrigin.x - 27
     const cellY = game?.castle?.baseY ? game.castle.baseY - 4.4 : -4.4
@@ -257,13 +328,14 @@ export class LawAndJailSystem {
     if (game) {
       game.vy = 0
       game.velocity?.set?.(0, 0, 0)
+      if (game.a) game.a.speed = 0
       if (game.cam) game.cam.snap = true
       game.toast = this.banner
       game.toastTime = 5
     }
 
     game?.say?.(
-      'You are in the Bastion Underground Dungeon! 4 ways out: (1) Shatter the cracked brick wall, (2) Steal the jailer key, (3) Wait 12s for Pip\'s lockpick, or (4) Pay bail (100 Gold or 50 Shards).',
+      'You are in the Bastion Underground Dungeon! 4 ways out: (1) Shatter the cracked brick wall, (2) Steal the jailer key, (3) Wait 12s for Emul\'s lockpick, or (4) Pay bail (100 Gold or 50 Shards).',
       8,
     )
   }
@@ -281,52 +353,96 @@ export class LawAndJailSystem {
 
     this._clearOfficers()
 
+    const prison = game?.prisonSystem
+    if (prison) {
+      prison.imprisoned = false
+      prison.state = 'CLEAR'
+      prison.doorOpen = true
+      prison.doorTargetAngle = Math.PI * 0.5
+      prison.pipTimer = 0
+      prison.pipReady = false
+      if (prison.pipIndicator) prison.pipIndicator.visible = false
+      prison._restoreEvidence?.(game)
+    }
+
+    syncCrimeClear(game)
+    resetHeroPose(game)
+    releaseControls(game)
+    unpauseGame(game)
+
     if (game) {
       const y = safeGroundY(exitX, exitZ, game.pos?.y ?? 0)
       game.pos?.set?.(exitX, y, exitZ)
+      game.state?.relocate?.(game.pos)
       game.vy = 0
       game.velocity?.set?.(0, 0, 0)
+      if (game.a) game.a.speed = 0
       if (game.cam) game.cam.snap = true
       if (game.maxHp != null) game.hp = game.maxHp
       game.karma = 0
+      if (game.law && game.law !== this) game.law.state = 'CLEAR'
       game.say?.(message, 5)
     }
   }
 
   tryEscape(method, game) {
-    if (this.state !== 'JAILED') {
+    const prison = game?.prisonSystem
+    const isJailed =
+      this.state === 'JAILED' ||
+      prison?.imprisoned === true ||
+      prison?.state === 'JAILED'
+    if (!isJailed) {
       return { ok: false, method, message: 'Not currently jailed.' }
     }
 
+    const norm = method === 'emul' ? 'pip' : method
     const ox = this.castleOrigin.x
     const oz = this.castleOrigin.z
 
-    if (method === 'wall') {
+    if (norm === 'wall') {
       this.wallHp = 0
-      game?.sound?.play?.('burst')
-      this._release(game, ox - 76, oz + 40, 'You shattered the cracked brick wall and slipped out by the moat!')
-      return { ok: true, method }
-    }
-
-    if (method === 'key') {
-      this.hasKey = true
-      game?.sound?.play?.('clear')
-      this._release(game, ox, oz + 18, 'You swiped the jailer\'s key, unlocked the cell, and slipped into the courtyard!')
-      return { ok: true, method }
-    }
-
-    if (method === 'pip') {
-      if (this.pipTimer > 0) {
-        const wait = Math.ceil(this.pipTimer)
-        game?.say?.(`Hold on! Pip needs ${wait}s more to reach the cell with the lockpick.`, 3.5)
-        return { ok: false, method, message: `Pip needs ${wait}s more.` }
+      if (prison) {
+        prison.wallBroken = true
+        prison.wallHp = 0
+        prison.escapeMethod = 'wall'
+        if (prison.breakableWallGroup) prison.breakableWallGroup.visible = false
+        prison._spawnRubble?.()
       }
-      game?.sound?.play?.('pip')
-      this._release(game, ox - 10, oz + 24, 'Pip slid a lockpick through the bars — you\'re free!')
+      game?.sound?.play?.('burst')
+      const ex = prison?.escapeExit?.x ?? ox - 76
+      const ez = prison?.escapeExit?.z ?? oz + 40
+      this._release(game, ex, ez, 'You shattered the cracked brick wall and slipped out by the moat!')
       return { ok: true, method }
     }
 
-    if (method === 'bail') {
+    if (norm === 'key') {
+      this.hasKey = true
+      if (prison) {
+        prison.keyStolen = true
+        prison.escapeMethod = 'key'
+        if (prison.jailerKeyMesh) prison.jailerKeyMesh.visible = false
+      }
+      game?.sound?.play?.('clear')
+      const ex = prison?.courtyardExit?.x ?? ox
+      const ez = prison?.courtyardExit?.z ?? oz + 18
+      this._release(game, ex, ez, 'You swiped the jailer\'s key, unlocked the cell, and slipped into the courtyard!')
+      return { ok: true, method }
+    }
+
+    if (norm === 'pip') {
+      const waitLeft = this.pipTimer > 0 ? this.pipTimer : 0
+      if (waitLeft > 0) {
+        const wait = Math.ceil(waitLeft)
+        game?.say?.(`Hold on! Emul needs ${wait}s more to reach the cell with the lockpick.`, 3.5)
+        return { ok: false, method, message: `Emul needs ${wait}s more.` }
+      }
+      if (prison) prison.escapeMethod = 'pip'
+      game?.sound?.play?.('pip')
+      this._release(game, ox - 10, oz + 24, 'Emul slid a lockpick through the bars — you\'re free!')
+      return { ok: true, method }
+    }
+
+    if (norm === 'bail') {
       let paid = false
       if (typeof game?.economy?.spend === 'function' && game.economy.spend(BAIL_GOLD)) {
         paid = true
@@ -338,8 +454,11 @@ export class LawAndJailSystem {
         game?.say?.(`Bail requires ${BAIL_GOLD} Gold or ${BAIL_SHARDS} Shards.`, 4)
         return { ok: false, method, message: 'Insufficient funds for bail.' }
       }
+      if (prison) prison.escapeMethod = 'bail'
       game?.sound?.play?.('clear')
-      this._release(game, ox, oz + 22, 'Bail paid! The Royal Guard clears your record and releases you.')
+      const ex = prison?.courtyardExit?.x ?? ox
+      const ez = prison?.courtyardExit?.z ?? oz + 22
+      this._release(game, ex, ez, 'Bail paid! The Royal Guard clears your record and releases you.')
       return { ok: true, method }
     }
 
@@ -417,18 +536,26 @@ export class LawAndJailSystem {
       }
     }
     if (this.state === 'JAILED') {
+      if (game?.prisonSystem?.imprisoned && Number.isFinite(game.prisonSystem.pipTimer)) {
+        this.pipTimer = Math.min(this.pipTimer, game.prisonSystem.pipTimer)
+      }
       if (this.pipTimer > 0) {
         this.pipTimer = Math.max(0, this.pipTimer - step)
         if (this.pipTimer === 0 && !this.pipReadyNotified) {
           this.pipReadyNotified = true
           game?.sound?.play?.('pip')
-          game?.say?.('Psst! Pip is at the grate with a lockpick — use escape method "pip"!', 5)
+          game?.say?.('Psst! Emul is at the grate with a lockpick — use escape method "emul"!', 5)
         }
+      } else if (!this.pipReadyNotified) {
+        this.pipReadyNotified = true
+        game?.sound?.play?.('pip')
+        game?.say?.('Psst! Emul is at the grate with a lockpick — use escape method "emul"!', 5)
       }
       return
     }
 
     if (this.state !== 'WANTED' || !game?.pos) return
+    if (game?.crimeSystem?.state === 'CAPTURING') return
     if (game.isIndoors) return
 
     const px = game.pos.x

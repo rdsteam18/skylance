@@ -269,6 +269,7 @@ h1 {
   padding: 4px;
 }
 #minimap {
+  display: block;
   width: 100%;
   height: 100%;
   border-radius: 7px;
@@ -410,23 +411,53 @@ kbd {
 }
 #weaponBar {
   right: var(--pad);
-  bottom: 120px;
+  bottom: 170px;
+  z-index: 22;
   display: flex;
-  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: min(46vw, 480px);
+  gap: 5px;
   pointer-events: auto;
 }
 #weaponBar button {
-  padding: 4px 8px;
-  font: 600 11px Inter, sans-serif;
-  border-radius: 5px;
-  background: rgba(12, 25, 40, 0.8);
-  border: 1px solid rgba(255, 246, 206, 0.28);
+  padding: 5px 9px;
+  min-height: 28px;
+  gap: 5px;
+  font: 600 11.5px Inter, sans-serif;
+  border-radius: 6px;
+  background: rgba(12, 25, 40, 0.86);
+  border: 1px solid rgba(255, 246, 206, 0.3);
   color: #e6ecf5;
+  touch-action: manipulation;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+}
+#weaponBar button kbd {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  font-size: 10px;
+  line-height: 1;
+  border-color: rgba(255, 246, 206, 0.36);
+  background: rgba(8, 16, 26, 0.82);
+  color: #cfd8e3;
+}
+#weaponBar button:hover {
+  border-color: rgba(255, 207, 105, 0.72);
+  background: rgba(20, 38, 58, 0.92);
 }
 #weaponBar button.active {
   border-color: var(--gold);
-  background: rgba(255, 207, 105, 0.24);
+  background: rgba(255, 207, 105, 0.28);
   color: var(--gold);
+  box-shadow:
+    0 0 0 1px rgba(255, 207, 105, 0.45),
+    0 2px 10px rgba(255, 207, 105, 0.26);
+}
+#weaponBar button.active kbd {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: #16222c;
 }
 #bubble {
   transform: translate(-50%, -100%);
@@ -476,15 +507,26 @@ kbd {
   left: 50%;
   transform: translateX(-50%);
   width: min(42vw, 610px);
+  z-index: 22;
   display: flex;
   align-items: center;
   background: linear-gradient(100deg, #101f30f2, #0d1926e8);
   border: 1px solid #fff4cd68;
   border-radius: 9px 2px 9px 2px;
   box-shadow: 0 3px 21px #0003;
-  padding: 10px 25px 13px 71px;
+  padding: 10px 44px 13px 71px;
   min-height: 76px;
   backdrop-filter: blur(9px);
+  transition:
+    opacity 0.2s ease,
+    transform 0.22s ease,
+    visibility 0.22s ease;
+}
+#dialog.minimized {
+  opacity: 0;
+  transform: translateX(-50%) translateY(14px) scale(0.95);
+  pointer-events: none !important;
+  visibility: hidden;
 }
 #dialog .portrait {
   position: absolute;
@@ -505,12 +547,75 @@ kbd {
   line-height: 1.42;
   font-weight: 470;
 }
-#dialog span {
+#dialog > span {
   position: absolute;
   color: var(--gold);
-  right: 12px;
-  bottom: 10px;
+  right: 14px;
+  bottom: 8px;
   font-size: 9px;
+  pointer-events: none;
+}
+#dialogHide {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 50%;
+  background: rgba(8, 18, 28, 0.72);
+  border: 1px solid rgba(255, 244, 205, 0.36);
+  color: #ffeab3;
+  font: 700 18px/1 Inter, sans-serif;
+  pointer-events: auto;
+  touch-action: manipulation;
+  z-index: 2;
+}
+#dialogHide:hover,
+#dialogHide:active {
+  background: rgba(255, 207, 105, 0.24);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+#dialogShow {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 22;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: linear-gradient(120deg, rgba(16, 31, 48, 0.92), rgba(13, 25, 38, 0.9));
+  border: 1px solid rgba(255, 207, 105, 0.58);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.44);
+  color: #ffeab3;
+  font: 600 12.5px/1 Inter, sans-serif;
+  letter-spacing: 0.3px;
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+  touch-action: manipulation;
+  gap: 6px;
+  white-space: nowrap;
+}
+#dialogShow:hover,
+#dialogShow:active {
+  background: rgba(25, 44, 66, 0.96);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+#dialogShow .dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff6b57;
+  border: 1.5px solid #101f30;
+  box-shadow: 0 0 8px rgba(255, 107, 87, 0.9);
+  pointer-events: none;
 }
 #shortcuts {
   display: flex;
@@ -642,7 +747,10 @@ kbd {
 #modal {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  z-index: 70;
   display: grid;
   place-items: center;
   background: #06101cd8;
@@ -739,14 +847,20 @@ aside button:not(.close) {
 }
 #map {
   display: flex;
+  width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  z-index: 1;
   background: #101924;
 }
 #mapArea {
   flex: 1;
   position: relative;
   min-width: 0;
+  min-height: 0;
 }
 #fullmap {
+  display: block;
   width: 100%;
   height: 100%;
   cursor: crosshair;
@@ -789,9 +903,10 @@ aside button:not(.close) {
 }
 .mapTitle {
   position: absolute;
-  top: 25px;
-  left: 30px;
+  top: max(18px, env(safe-area-inset-top, 0px));
+  left: max(24px, env(safe-area-inset-left, 0px));
   text-shadow: 0 2px 6px #10151a;
+  pointer-events: none;
 }
 #map aside {
   width: min(315px, 38%);
@@ -850,7 +965,7 @@ aside button:not(.close) {
   color: white;
   font-weight: 500;
 }
-.flying :is(#dialog, #skills, #kit, #prompt) {
+.flying :is(#dialog, #dialogShow, #skills, #kit, #prompt) {
   display: none;
 }
 #stick {
@@ -1001,20 +1116,28 @@ aside button:not(.close) {
     transform: scale(0.8);
   }
   #radar {
-    width: 118px;
     top: 12px;
+    right: var(--pad);
+    left: auto;
+    bottom: auto;
+    width: 118px;
+    height: 84px;
   }
   #location {
+    top: 100px;
+    right: var(--pad);
+    left: auto;
+    bottom: auto;
     width: 124px;
-    top: 132px;
     font-size: 15px;
+    justify-content: flex-end;
   }
   #compass {
     top: 5px;
   }
   #dialog {
     bottom: 18px;
-    padding: 7px 15px 8px 44px;
+    padding: 7px 40px 8px 44px;
     width: 40vw;
     min-height: 56px;
   }
@@ -1026,7 +1149,7 @@ aside button:not(.close) {
   #dialog strong {
     font-size: 16px;
   }
-  #dialog span {
+  #dialog > span {
     display: none;
   }
   #tip {
@@ -1076,6 +1199,9 @@ aside button:not(.close) {
     bottom: 8px;
     transform: translateX(-50%) scale(0.87);
     transform-origin: bottom;
+  }
+  #dialog.minimized {
+    transform: translateX(-50%) translateY(14px) scale(0.82);
   }
   #radar {
     width: 90px;
@@ -1235,25 +1361,30 @@ body,
     transform-origin: right bottom;
   }
   #radar {
+    top: auto;
+    right: auto;
     bottom: max(10px, env(safe-area-inset-bottom));
     left: max(10px, env(safe-area-inset-left));
     width: clamp(104px, 16vw, 138px);
+    height: clamp(74px, 11.5vw, 98px);
   }
   #skills {
     display: none;
   }
 }
 
-/* Mobile Landscape Map & Emotes proper sizing */
-@media (max-width: 960px), (max-height: 540px) {
+/* Mobile Landscape Map proper sizing */
+@media (max-width: 960px) and (orientation: landscape), (max-height: 540px) {
   #map {
     flex-direction: row !important;
     width: 100vw;
     height: 100dvh;
+    max-height: 100dvh;
   }
   #mapArea {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     height: 100%;
   }
   #fullmap {
@@ -1266,7 +1397,7 @@ body,
     height: 100% !important;
     max-height: 100dvh;
     overflow-y: auto;
-    padding: 12px 12px !important;
+    padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) 12px !important;
   }
   #map aside h2 {
     font-size: 16px;
@@ -1283,6 +1414,53 @@ body,
     font-size: 12px;
     gap: 8px;
   }
+}
+
+/* Mobile Portrait Map stacked layout */
+@media (max-width: 680px) and (orientation: portrait) {
+  #map {
+    flex-direction: column !important;
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+  #mapArea {
+    flex: 1;
+    min-width: 0;
+    min-height: 54dvh;
+    width: 100%;
+  }
+  #fullmap {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #map aside {
+    width: 100% !important;
+    height: min(36dvh, 280px) !important;
+    max-height: 36dvh;
+    overflow-y: auto;
+    padding: 12px max(16px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) !important;
+  }
+  #map aside h2 {
+    font-size: 16px;
+    margin: 2px 0 6px;
+  }
+  #legend {
+    margin: 8px 0 !important;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 14px;
+  }
+  #legend button {
+    padding: 7px 2px;
+    font-size: 12px;
+    gap: 6px;
+  }
+}
+
+/* Mobile Emotes & Panels proper sizing */
+@media (max-width: 960px), (max-height: 540px) {
   #emotes {
     width: min(92vw, 520px);
     max-height: 90dvh;
@@ -1367,27 +1545,10 @@ body.mobile-hud #stick {
   background: rgba(20, 12, 22, 0.94);
   border: 1.5px solid #ff5c5c;
   text-align: center;
-  z-index: 48;
+  z-index: 55;
   pointer-events: auto;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
-}
-@media (max-height: 540px), (max-width: 900px) {
-  #dialog {
-    bottom: 78px;
-    min-height: 62px;
-  }
-  #jailBar {
-    bottom: 158px;
-    padding: 8px 12px;
-  }
-  #jailBar b {
-    font-size: 13px;
-    margin-bottom: 6px;
-  }
-  #jailBar button {
-    padding: 5px 9px;
-    font-size: 11px;
-  }
+  touch-action: manipulation;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
 }
 #jailBar b {
   display: block;
@@ -1403,10 +1564,87 @@ body.mobile-hud #stick {
   justify-content: center;
 }
 #jailBar button {
-  padding: 7px 12px;
+  min-height: 40px;
+  padding: 8px 14px;
   border-radius: 6px;
-  background: rgba(255, 207, 105, 0.16);
-  border: 1px solid rgba(255, 207, 105, 0.55);
+  background: rgba(255, 207, 105, 0.18);
+  border: 1px solid rgba(255, 207, 105, 0.62);
   color: #ffeab3;
   font: 600 12px Inter, sans-serif;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+#jailBar button:hover,
+#jailBar button:active {
+  background: rgba(255, 207, 105, 0.34);
+  border-color: var(--gold);
+}
+@media (max-height: 540px), (max-width: 900px) {
+  #dialog {
+    bottom: 78px;
+    min-height: 62px;
+  }
+  #dialogShow {
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  #jailBar {
+    bottom: max(108px, calc(env(safe-area-inset-bottom) + 100px));
+    max-width: min(62vw, 460px);
+    padding: 8px 12px;
+  }
+  #jailBar b {
+    font-size: 13px;
+    margin-bottom: 6px;
+  }
+  #jailBar button {
+    min-height: 40px;
+    padding: 6px 11px;
+    font-size: 11.5px;
+  }
+}
+/* MobileHUD Emul dialogue & jail bar positioning (landscape 844x390 & portrait 390x844) */
+body.mobile-hud #dialog {
+  bottom: max(10px, env(safe-area-inset-bottom));
+  width: min(44vw, 390px);
+  min-height: 56px;
+  padding: 7px 40px 8px 46px;
+  z-index: 22;
+}
+body.mobile-hud #dialogShow {
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 22;
+  min-height: 36px;
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  body.mobile-hud #jailBar {
+    bottom: max(90px, calc(env(safe-area-inset-bottom) + 84px));
+    max-width: min(56vw, 440px);
+  }
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  #dialog {
+    bottom: max(199px, calc(env(safe-area-inset-bottom) + 188px));
+    width: min(84vw, 356px);
+  }
+  #dialogShow {
+    bottom: max(168px, calc(env(safe-area-inset-bottom) + 160px));
+  }
+  body.mobile-hud #dialog {
+    bottom: max(168px, calc(env(safe-area-inset-bottom) + 160px));
+    width: min(88vw, 356px);
+  }
+  body.mobile-hud #dialogShow {
+    bottom: max(168px, calc(env(safe-area-inset-bottom) + 160px));
+  }
+  #jailBar {
+    bottom: max(276px, calc(env(safe-area-inset-bottom) + 268px));
+    width: min(92vw, 370px);
+    max-width: min(92vw, 370px);
+    padding: 10px 12px;
+  }
+  #jailBar button {
+    min-height: 40px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+  }
 }

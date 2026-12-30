@@ -258,9 +258,9 @@ function injectMapStyles() {
     }
     @media (max-width: 680px) {
       #mapQuickFocus {
-        left: 8px;
-        right: 60px;
-        bottom: 8px;
+        left: max(8px, env(safe-area-inset-left, 0px));
+        right: calc(max(8px, env(safe-area-inset-right, 0px)) + 52px);
+        bottom: max(8px, env(safe-area-inset-bottom, 0px));
         gap: 5px;
       }
       #mapQuickFocus button {
@@ -269,8 +269,8 @@ function injectMapStyles() {
         font-size: 11px;
       }
       #mapZoomControls {
-        right: 8px;
-        bottom: 8px;
+        right: max(8px, env(safe-area-inset-right, 0px));
+        bottom: max(8px, env(safe-area-inset-bottom, 0px));
         gap: 4px;
       }
       #mapZoomControls button {
@@ -283,8 +283,8 @@ function injectMapStyles() {
         font-size: 9.5px;
       }
       #mapCompass {
-        top: 10px;
-        right: 10px;
+        top: max(10px, env(safe-area-inset-top, 0px));
+        right: max(10px, env(safe-area-inset-right, 0px));
         width: 30px;
         height: 30px;
         font-size: 10px;
@@ -865,12 +865,19 @@ export class TacticalMap {
       if (el) el.textContent = String(this.markerCount(id))
     }
   }
-  paint(big = false) {
+  paint(big = false, targetCanvas = null) {
     const game = this.game,
-      canvas = big ? this.full : this.mini,
+      canvas = targetCanvas || (big ? this.full : this.mini),
       { pos, cam, goal, waypoint } = game
-    const w = canvas.clientWidth,
-      h = canvas.clientHeight
+    if (!canvas) return
+    const w = Math.max(
+      0,
+      Math.round(canvas.clientWidth || (targetCanvas ? canvas.width / 2 : 0)),
+    )
+    const h = Math.max(
+      0,
+      Math.round(canvas.clientHeight || (targetCanvas ? canvas.height / 2 : 0)),
+    )
     if (!w || !h) return
     if (canvas.width !== w * 2 || canvas.height !== h * 2) {
       canvas.width = w * 2

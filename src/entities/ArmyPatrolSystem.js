@@ -13,6 +13,18 @@ const AGGRO_RANGE = 28.0
 const AGGRO_RANGE_SQ = AGGRO_RANGE * AGGRO_RANGE
 const SALUTE_RANGE = 8.5
 const SALUTE_RANGE_SQ = SALUTE_RANGE * SALUTE_RANGE
+const ACTIVE_COMBAT_RADIUS = 72.0
+const ACTIVE_COMBAT_RADIUS_SQ = ACTIVE_COMBAT_RADIUS * ACTIVE_COMBAT_RADIUS
+const CASTLE_DEFEND_RADIUS = 78.0
+const CASTLE_DEFEND_RADIUS_SQ = CASTLE_DEFEND_RADIUS * CASTLE_DEFEND_RADIUS
+const VILLAGE_SCAN_RADIUS = 68.0
+const VILLAGE_SCAN_RADIUS_SQ = VILLAGE_SCAN_RADIUS * VILLAGE_SCAN_RADIUS
+const VISIBLE_RADIUS_DESKTOP = 120.0
+const VISIBLE_RADIUS_DESKTOP_SQ = VISIBLE_RADIUS_DESKTOP * VISIBLE_RADIUS_DESKTOP
+const VISIBLE_RADIUS_MOBILE = 95.0
+const VISIBLE_RADIUS_MOBILE_SQ = VISIBLE_RADIUS_MOBILE * VISIBLE_RADIUS_MOBILE
+const CASTLE_CENTER_X = -220.0
+const CASTLE_CENTER_Z = -220.0
 const MOBILE_MAX_ACTIVE = 12
 
 const GARRISON_SPECS = [
@@ -278,6 +290,17 @@ export class ArmyPatrolSystem {
   beams = []
   threats = []
   _guardPos = new THREE.Vector3()
+  _beamDir = new THREE.Vector3()
+  _reported = new Set()
+  _squadTmp = []
+  _availTmp = []
+
+  _isPlayerInInterior(game, pPos) {
+    if (!game) return false
+    if (game.inInterior === true || game.isIndoors === true) return true
+    if (pPos && game.castle?.belowGround?.(pPos.x, pPos.z, pPos.y)) return true
+    return false
+  }
 
   _live(m) {
     return !!m?.root?.visible && m.alive !== false && m.hp > 0
@@ -286,22 +309,59 @@ export class ArmyPatrolSystem {
   refreshThreats(game) {
     const list = this.threats
     list.length = 0
-    for (const pack of [game.nightMonsters?.monsters,game.demodogs?.monsters,game.enemies,game.regionalBosses?.bosses]) {
+    const pPos = game?.pos
+    const hasPlayer = !!(pPos && Number.isFinite(pPos.x) && Number.isFinite(pPos.z))
+    if (hasPlayer && this._isPlayerInInterior(game, pPos)) return list
+
+    const questDistSq = 45 * 45
+    const packs = [
+      game.nightMonsters?.monsters,
+      game.demodogs?.monsters,
+      game.enemies,
+      game.regionalBosses?.bosses,
+    ]
+    for (let pi = 0; pi < packs.length; pi++) {
+      const pack = packs[pi]
       if (!pack) continue
-      for (const m of pack) {
+      const isQuestPack = pack === game.enemies || pack === game.regionalBosses?.bosses
+      const maxDistSq = isQuestPack ? questDistSq : ACTIVE_COMBAT_RADIUS_SQ
+      for (let i = 0; i < pack.length; i++) {
+        const m = pack[i]
         if (!this._live(m)) continue
-        // Don't clear distant quests while the player is in another region.
-        if ((pack === game.enemies || pack === game.regionalBosses?.bosses) &&
-            game.pos && m.root.position.distanceToSquared(game.pos)>45**2) continue
+        // Don't clear distant quests or waste CPU fighting far from the player.
+        if (hasPlayer) {
+          const mp = m.root.position
+          const dx = mp.x - pPos.x
+          const dy = mp.y - pPos.y
+          const dz = mp.z - pPos.z
+          if (dx * dx + dy * dy + dz * dz > maxDistSq) continue
+        }
         list.push(m)
       }
     }
-    if(game.ashfall?.warActive){
-      for(const m of game.ashfall.enemies)if(this._live(m))list.push(m)
-      if(this._live(game.ashfall.boss))list.push(game.ashfall.boss)
+    if (game.ashfall?.warActive && game.ashfall.unitRoot?.visible !== false) {
+      const ashEnemies = game.ashfall.enemies
+      for (let i = 0; i < ashEnemies.length; i++) {
+        const m = ashEnemies[i]
+        if (!this._live(m)) continue
+        if (hasPlayer && m.root.position.distanceToSquared(pPos) > ACTIVE_COMBAT_RADIUS_SQ) continue
+        list.push(m)
+      }
+      const boss = game.ashfall.boss
+      if (this._live(boss) && (!hasPlayer || boss.root.position.distanceToSquared(pPos) <= ACTIVE_COMBAT_RADIUS_SQ)) {
+        list.push(boss)
+      }
     }
-    if(game.abyssalActive && this._live(game.abyssalBoss))list.push(game.abyssalBoss)
-    if(game.lycagonActive && this._live(game.lycagon))list.push(game.lycagon)
+    if (game.abyssalActive && this._live(game.abyssalBoss)) {
+      if (!hasPlayer || game.abyssalBoss.root.position.distanceToSquared(pPos) <= ACTIVE_COMBAT_RADIUS_SQ) {
+        list.push(game.abyssalBoss)
+      }
+    }
+    if (game.lycagonActive && this._live(game.lycagon)) {
+      if (!hasPlayer || game.lycagon.root.position.distanceToSquared(pPos) <= ACTIVE_COMBAT_RADIUS_SQ) {
+        list.push(game.lycagon)
+      }
+    }
     return list
   }
 
@@ -334,84 +394,179 @@ export class ArmyPatrolSystem {
     if(m.hp<=0)this._awardMonsterBounty(m,p,game)
   }
 
-  defendCastle(game,dt) {
-    for(const guard of game.castleCrown?.guards || []){
-      if(guard.beam){
-        guard.beamTime-=dt
-        guard.beam.visible=guard.beamTime>0
+  defendCastle(game, dt) {
+    const guards = game?.castleCrown?.guards
+    if (!guards || !guards.length) return
+
+    const pPos = game?.pos
+    const hasPlayer = !!(pPos && Number.isFinite(pPos.x) && Number.isFinite(pPos.z))
+    const inside = hasPlayer && this._isPlayerInInterior(game, pPos)
+    const cx = game?.castle?.origin?.x ?? CASTLE_CENTER_X
+    const cz = game?.castle?.origin?.z ?? CASTLE_CENTER_Z
+    const distCastleSq = hasPlayer ? (pPos.x - cx) ** 2 + (pPos.z - cz) ** 2 : Infinity
+
+    // Skip wall-guard combat completely when player is far from castle or inside an interior.
+    if (!hasPlayer || inside || distCastleSq > CASTLE_DEFEND_RADIUS_SQ) {
+      for (let i = 0; i < guards.length; i++) {
+        const guard = guards[i]
+        if (guard.beam) {
+          guard.beamTime = 0
+          guard.beam.visible = false
+        }
+        if (guard.aiming) {
+          guard.armR.rotation.x = 0
+          guard.group.rotation.y = guard.preAim
+          guard.aiming = false
+        }
       }
-      if(guard.dead || !guard.group.visible)continue
-      const p=guard.group.getWorldPosition(this._guardPos)
-      const m=this.nearest(p,32,22)
-      guard.shot=Math.max(0,(guard.shot||0)-dt)
-      if(!m){
-        if(guard.aiming){guard.armR.rotation.x=0;guard.group.rotation.y=guard.preAim}
-        guard.aiming=false
+      return
+    }
+
+    for (let i = 0; i < guards.length; i++) {
+      const guard = guards[i]
+      if (guard.beam) {
+        guard.beamTime -= dt
+        guard.beam.visible = guard.beamTime > 0
+      }
+      if (guard.dead || !guard.group.visible) continue
+      const p = guard.group.getWorldPosition(this._guardPos)
+      // Only acquire monsters already filtered to ACTIVE_COMBAT_RADIUS around the player.
+      const m = this.nearest(p, 32, 22)
+      guard.shot = Math.max(0, (guard.shot || 0) - dt)
+      if (!m) {
+        if (guard.aiming) {
+          guard.armR.rotation.x = 0
+          guard.group.rotation.y = guard.preAim
+          guard.aiming = false
+        }
         continue
       }
-      if(!guard.aiming)guard.preAim=guard.group.rotation.y
-      guard.aiming=true
-      const q=m.root.position
-      guard.group.rotation.y=Math.atan2(q.x-p.x,q.z-p.z)
-      guard.armR.rotation.x=1.15+Math.max(0,guard.shot-1.2)*2
-      if(guard.shot>0)continue
-      guard.shot=1.65+guard.phase%0.45
+      const q = m.root.position
+      if ((q.x - pPos.x) ** 2 + (q.z - pPos.z) ** 2 > ACTIVE_COMBAT_RADIUS_SQ) {
+        if (guard.aiming) {
+          guard.armR.rotation.x = 0
+          guard.group.rotation.y = guard.preAim
+          guard.aiming = false
+        }
+        continue
+      }
+      if (!guard.aiming) guard.preAim = guard.group.rotation.y
+      guard.aiming = true
+      guard.group.rotation.y = Math.atan2(q.x - p.x, q.z - p.z)
+      guard.armR.rotation.x = 1.15 + Math.max(0, guard.shot - 1.2) * 2
+      if (guard.shot > 0) continue
+      guard.shot = 1.65 + guard.phase % 0.45
       // Trace the sentry's ranged strike from the rampart to the target.
-      const beam=guard.beam ??= new THREE.Mesh(new THREE.CylinderGeometry(.026,.026,1,5),
-        new THREE.MeshBasicMaterial({color:0xffcc61}))
-      if(!beam.parent){this.scene.add(beam);this.beams.push(beam)}
-      guard.beamTime=.115
-      p.y+=1.55
-      beam.position.lerpVectors(p,q,.5)
-      beam.scale.y=p.distanceTo(q)
-      beam.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP,p.clone().sub(q).normalize())
-      beam.visible=true
-      this.strike(game,m,14,p)
+      const beam =
+        guard.beam ??= new THREE.Mesh(
+          new THREE.CylinderGeometry(0.026, 0.026, 1, 5),
+          new THREE.MeshBasicMaterial({ color: 0xffcc61 }),
+        )
+      if (!beam.parent) {
+        this.scene.add(beam)
+        this.beams.push(beam)
+      }
+      guard.beamTime = 0.115
+      p.y += 1.55
+      beam.position.lerpVectors(p, q, 0.5)
+      beam.scale.y = p.distanceTo(q)
+      this._beamDir.subVectors(p, q).normalize()
+      beam.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, this._beamDir)
+      beam.visible = true
+      this.strike(game, m, 14, p)
     }
   }
 
   _scanVillage(game) {
-    const threats=this.threats.filter(m=>this._live(m))
-    const reported = new Set()
-    for (const c of game.crowd || []) {
-      if (!c.alive || !threats.length) continue
-      const p = c.root.position
-      if (game.pos && p.distanceToSquared(game.pos) > 85 ** 2) continue
-      let nearest, best = 24 ** 2
-      for (const m of threats) {
-        const q = m.root.position
-        const d = p.distanceToSquared(q)
-        if (d >= best || Math.abs(p.y - q.y) > 5) continue
-        nearest = m
-        best = d
-      }
-      if (!nearest) continue
-      reported.add(nearest)
-      if (c.role === 'guard') continue
-      if (!(c.fleeTime > 0)) {
-        c.speech = 'Monster! Run! Call the guards!'
-        c.speechTime = 2
-      }
-      c.fleeTime = 1.6
-      c.dangerPoint ??= new THREE.Vector3()
-      c.dangerPoint.copy(nearest.root.position)
+    const pPos = game?.pos
+    const hasPlayer = !!(pPos && Number.isFinite(pPos.x) && Number.isFinite(pPos.z))
+    const threats = this.threats
+    if ((hasPlayer && this._isPlayerInInterior(game, pPos)) || !threats.length) {
+      for (let i = 0; i < this.soldiers.length; i++) this.soldiers[i].alarmTarget = null
+      return
     }
-    for (const s of this.soldiers) {
-      if (!threats.includes(s.alarmTarget)) s.alarmTarget = null
+
+    const reported = this._reported
+    reported.clear()
+    const crowd = game.crowd
+    if (crowd) {
+      const alertRangeSq = 24 * 24
+      for (let ci = 0; ci < crowd.length; ci++) {
+        const c = crowd[ci]
+        if (!c.alive) continue
+        const p = c.root.position
+        if (hasPlayer) {
+          const cdx = p.x - pPos.x
+          const cdz = p.z - pPos.z
+          if (cdx * cdx + cdz * cdz > VILLAGE_SCAN_RADIUS_SQ) continue
+        }
+        let nearest = null
+        let best = alertRangeSq
+        for (let ti = 0; ti < threats.length; ti++) {
+          const m = threats[ti]
+          if (!this._live(m)) continue
+          const q = m.root.position
+          if (Math.abs(p.y - q.y) > 5) continue
+          const d = p.distanceToSquared(q)
+          if (d < best) {
+            nearest = m
+            best = d
+          }
+        }
+        if (!nearest) continue
+        reported.add(nearest)
+        if (c.role === 'guard') continue
+        if (!(c.fleeTime > 0)) {
+          c.speech = 'Monster! Run! Call the guards!'
+          c.speechTime = 2
+        }
+        c.fleeTime = 1.6
+        c.dangerPoint ??= new THREE.Vector3()
+        c.dangerPoint.copy(nearest.root.position)
+      }
     }
+
+    for (let i = 0; i < this.soldiers.length; i++) {
+      const s = this.soldiers[i]
+      if (s.alarmTarget && (!threats.includes(s.alarmTarget) || !this._live(s.alarmTarget))) {
+        s.alarmTarget = null
+      }
+    }
+
+    if (reported.size === 0) return
+
+    const squad = this._squadTmp
+    const available = this._availTmp
     for (const m of reported) {
       const p = m.root.position
-      const distanceSq = s => (s.x - p.x) ** 2 + (s.z - p.z) ** 2
-      const squad = this.soldiers.filter(s => s.alive && s.alarmTarget === m)
-      const available = this.soldiers.filter(s => s.alive && !s.alarmTarget)
-      available.sort((a, b) => distanceSq(a) - distanceSq(b))
-      for (const s of available) {
-        if (squad.length >= 3 || distanceSq(s) > 150 ** 2) break
-        squad.push(s)
-        s.alarmTarget = m
+      if (hasPlayer && (p.x - pPos.x) ** 2 + (p.z - pPos.z) ** 2 > ACTIVE_COMBAT_RADIUS_SQ) continue
+      squad.length = 0
+      available.length = 0
+      for (let i = 0; i < this.soldiers.length; i++) {
+        const s = this.soldiers[i]
+        if (!s.alive) continue
+        if (hasPlayer && (s.x - pPos.x) ** 2 + (s.z - pPos.z) ** 2 > ACTIVE_COMBAT_RADIUS_SQ) {
+          continue
+        }
+        if (s.alarmTarget === m) squad.push(s)
+        else if (!s.alarmTarget) {
+          s._scanDistSq = (s.x - p.x) ** 2 + (s.z - p.z) ** 2
+          available.push(s)
+        }
       }
-      for (const s of squad) s.alarmTime = 30
+      if (squad.length < 3 && available.length > 0) {
+        available.sort((a, b) => a._scanDistSq - b._scanDistSq)
+        for (let i = 0; i < available.length; i++) {
+          const s = available[i]
+          if (squad.length >= 3 || s._scanDistSq > ACTIVE_COMBAT_RADIUS_SQ) break
+          squad.push(s)
+          s.alarmTarget = m
+        }
+      }
+      for (let i = 0; i < squad.length; i++) squad[i].alarmTime = 30
     }
+    squad.length = 0
+    available.length = 0
   }
 
   update(dt, time, game) {
@@ -419,17 +574,20 @@ export class ArmyPatrolSystem {
     if (step <= 0) return
 
     const t = Number.isFinite(time) ? time : game?.time || 0
-    this.world=game
+    this.world = game
+    const pPos = game?.pos
+    const hasPlayer = !!(pPos && Number.isFinite(pPos.x) && Number.isFinite(pPos.z))
+    const playerInside = hasPlayer && this._isPlayerInInterior(game, pPos)
+
     const monsters = game ? this.refreshThreats(game) : []
-    if(game)this.defendCastle(game,step)
+    if (game) this.defendCastle(game, step)
     this.alarmDelay -= step
     if (game && this.alarmDelay <= 0) {
       this.alarmDelay = 0.25
       this._scanVillage(game)
     }
-    const hasMonsters = !!(monsters && monsters.length > 0)
-    const pPos = game?.pos
-    const hasPlayer = !!(pPos && Number.isFinite(pPos.x) && Number.isFinite(pPos.z))
+    const hasMonsters = !!(monsters && monsters.length > 0 && !playerInside)
+    const visRadiusSq = this.isMobile ? VISIBLE_RADIUS_MOBILE_SQ : VISIBLE_RADIUS_DESKTOP_SQ
 
     const total = this.soldiers.length
     let activeLimit = total
@@ -443,7 +601,9 @@ export class ArmyPatrolSystem {
         } else {
           const dx = s.x - pPos.x
           const dz = s.z - pPos.z
-          this._activeDists[i] = this.soldiers[i].alarmTarget ? -1 : dx * dx + dz * dz
+          const dSq = dx * dx + dz * dz
+          this._activeDists[i] =
+            s.alarmTarget && !playerInside && dSq <= ACTIVE_COMBAT_RADIUS_SQ ? -1 : dSq
         }
       }
       for (let i = 0; i < this.maxActive; i++) {
@@ -472,16 +632,34 @@ export class ArmyPatrolSystem {
       const s = this.soldiers[idx]
       const isActive = k < activeLimit
 
+      const pdx = hasPlayer ? pPos.x - s.x : 0
+      const pdz = hasPlayer ? pPos.z - s.z : 0
+      const pDistSq = pdx * pdx + pdz * pdz
+
       if (!s.alive) {
-        if (s.falling) this._updateFall(s, step)
+        if (s.falling) {
+          s.root.visible = !hasPlayer || pDistSq <= visRadiusSq
+          this._updateFall(s, step)
+        }
         continue
       }
 
-      if (!isActive) {
+      if (!isActive || (hasPlayer && pDistSq > visRadiusSq)) {
         s.root.visible = false
+        s.targetMonster = null
+        s.alarmTarget = null
         continue
       }
       s.root.visible = true
+
+      // Pause outdoor soldier combat/movement when player is inside an interior.
+      if (playerInside) {
+        s.targetMonster = null
+        s.alarmTarget = null
+        continue
+      }
+
+      const inCombatRadius = !hasPlayer || pDistSq <= ACTIVE_COMBAT_RADIUS_SQ
 
       // Knockback decay from player hits
       if (s.knockX * s.knockX + s.knockZ * s.knockZ > 0.01) {
@@ -503,25 +681,38 @@ export class ArmyPatrolSystem {
         s.root.scale.setScalar(1.0)
       }
 
-      // 1) PRIORITY: Monsters vs Soldiers (28m aggro radius)
-      let target = s.alarmTarget
-      if (target && (!monsters.includes(target) || (s.alarmTime -= step) <= 0 || target.alive === false ||
-          target.hp <= 0 || !target.root.visible)) target = s.alarmTarget = null
-      if (!target && hasMonsters) {
-        target = monsters.includes(s.targetMonster) ? s.targetMonster : null
-        if (this._live(target)) {
-          const mp = target.root.position
-          const dx = mp.x - s.x
-          const dz = mp.z - s.z
-          if (dx * dx + dz * dz > AGGRO_RANGE_SQ * 1.15) target = null
-        } else {
-          target = null
+      // 1) PRIORITY: Monsters vs Soldiers (28m aggro, only inside ACTIVE_COMBAT_RADIUS of player)
+      let target = null
+      if (inCombatRadius) {
+        target = s.alarmTarget
+        if (
+          target &&
+          (!monsters.includes(target) ||
+            (s.alarmTime -= step) <= 0 ||
+            target.alive === false ||
+            target.hp <= 0 ||
+            !target.root.visible)
+        ) {
+          target = s.alarmTarget = null
         }
-        if (!target) target = this._findClosestMonster(s, monsters)
+        if (!target && hasMonsters) {
+          target = monsters.includes(s.targetMonster) ? s.targetMonster : null
+          if (this._live(target)) {
+            const mp = target.root.position
+            const dx = mp.x - s.x
+            const dz = mp.z - s.z
+            if (dx * dx + dz * dz > AGGRO_RANGE_SQ * 1.15) target = null
+          } else {
+            target = null
+          }
+          if (!target) target = this._findClosestMonster(s, monsters)
+        }
+        // A call for help must not pull a defender past a monster already in reach.
+        const immediate = hasMonsters && this.nearest(s, s.attackRange + 0.35)
+        if (immediate) target = immediate
+      } else {
+        s.alarmTarget = null
       }
-      // A call for help must not pull a defender past a monster already in reach.
-      const immediate = hasMonsters && this.nearest(s,s.attackRange+.35)
-      if(immediate)target=immediate
       s.targetMonster = target
 
       if (target && target.root) {
@@ -544,8 +735,8 @@ export class ArmyPatrolSystem {
           if (s.attackCd <= 0) {
             s.attackCd = s.attackCdMax
             s.swingTimer = 0.42
-            this.strike(game,target,s.dmg,s)
-            if(!this._live(target))s.targetMonster=null
+            this.strike(game, target, s.dmg, s)
+            if (!this._live(target)) s.targetMonster = null
           }
           if (s.swingTimer > 0) {
             s.rig.setAnim('attack', t + s.phase)
@@ -557,20 +748,16 @@ export class ArmyPatrolSystem {
       }
 
       // 2) Friendly salute when Kestrel is nearby
-      if (hasPlayer) {
-        const pdx = pPos.x - s.x
-        const pdz = pPos.z - s.z
-        const pDistSq = pdx * pdx + pdz * pdz
-        if (pDistSq < SALUTE_RANGE_SQ) {
-          s.state = 'salute'
-          const lookYaw = Math.atan2(pdx, pdz)
-          this._turnToward(s, lookYaw, 5.5, step)
-          s.rig.setAnim('salute', t + s.phase)
-          continue
-        }
+      if (hasPlayer && pDistSq < SALUTE_RANGE_SQ) {
+        s.state = 'salute'
+        const lookYaw = Math.atan2(pdx, pdz)
+        this._turnToward(s, lookYaw, 5.5, step)
+        s.rig.setAnim('salute', t + s.phase)
+        continue
       }
 
-      // 3) Closed-loop garrison patrol
+      // 3) Closed-loop garrison patrol (skip heavy movement/anim when outside combat radius)
+      if (!inCombatRadius) continue
       s.state = 'patrol'
       if (s.waitTimer > 0) {
         s.waitTimer -= step

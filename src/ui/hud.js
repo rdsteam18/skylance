@@ -32,21 +32,13 @@ export function layout() {
   <div id="karma" hidden aria-label="Wanted Alert Level"></div>
   <div id="gold" title="Gold (Mahni) · Press [O] for Shop">🪙 100</div>
   <button id="camMode" title="Switch Camera View [V]">🎥 Free View</button>
-  <div id="jailBar" hidden>
-    <b>BUSTED — ESCAPE THE DUNGEON</b>
-    <div>
-      <button data-esc="wall">Break Wall</button>
-      <button data-esc="key">Steal Key</button>
-      <button data-esc="pip">Pip Lockpick</button>
-      <button data-esc="bail">Pay Bail (100g / 50◆)</button>
-    </div>
-  </div>
   <div id="timetable" hidden></div>
   <div id="bubble" hidden></div>
   <div id="guide">${icon('gem')}<span></span></div>
   <div id="boss" hidden><small id="enemy"></small><div class="bar"><i id="health"></i></div><div class="bar thin"><i id="stagger"></i></div><b id="warning"></b></div>
   <button id="prompt" data-key="KeyF" hidden><kbd>F</kbd><b></b></button>
-  <div id="dialog">${portrait}<div><strong>Pip</strong><p id="tip"></p></div><span>◆</span></div>
+  <div id="dialog">${portrait}<div><strong>Emul</strong><p id="tip"></p></div><span>◆</span><button id="dialogHide" type="button" aria-label="Hide Emul message" title="Hide Emul">−</button></div>
+  <button id="dialogShow" type="button" aria-label="Show Emul message" title="Show Emul" hidden>Emul 💬<i class="dot" hidden></i></button>
   <div id="shortcuts">${button('KeyM', '', 'Map', 'M')}${button('KeyC', '', 'Drone', 'C')}${button('KeyP', '', 'Photo', 'P')}${button('Escape', 'settings', 'Settings')}</div>
   <div id="skills">
    ${button('KeyR', 'dodge', 'Dodge', 'R')}${button('KeyQ', 'shield', 'Parry', 'Q')}${button('Attack', 'sword', 'Attack', 'LMB')}
@@ -61,13 +53,22 @@ export function layout() {
    <div class="tools">${button('KeyC', 'drone', 'Drone')}${button('KeyP', 'camera', 'Photo')}${button('KeyI', 'pack', 'Gear')}${button('Escape', 'settings', 'Settings')}</div>
   </div>
  </div>
+ <div id="jailBar" hidden>
+   <b>BUSTED — ESCAPE THE DUNGEON</b>
+   <div>
+     <button data-esc="wall">Break Wall</button>
+     <button data-esc="key">Steal Key</button>
+     <button data-esc="pip">Emul Lockpick</button>
+     <button data-esc="bail">Pay Bail (100g / 50◆)</button>
+   </div>
+ </div>
  <div id="stick" hidden><div></div></div>
  <div id="underwater" hidden></div>
  <div id="fly" hidden>DRONE &nbsp; / &nbsp; <span>WASD move &nbsp;·&nbsp; E / Q altitude &nbsp;·&nbsp; Z / X roll &nbsp;·&nbsp; C return</span><b></b></div>
  <div id="flypad" hidden>${button('KeyE', 'jump', 'Up')}${button('KeyQ', '', 'Down')}${button('KeyC', 'close', 'Return')}</div>
  <div id="modal" hidden>
   <div id="map" hidden><div id="mapArea"><canvas id="fullmap"></canvas><div class="mapTitle"><small>SKYLANCE &nbsp; / &nbsp; FRONTIER</small><h1>Tactical map</h1></div></div><aside>${close}<h2>Map legend</h2><div id="legend"></div><p>Click to set a waypoint. Drag to pan. Scroll to zoom.</p><button id="clear">Clear waypoint</button><button id="center">Recenter</button></aside></div>
-  <section class="panel" id="gear" hidden>${close}<small>PIP’S PORTAL &nbsp; / &nbsp; SHOP</small><h1>Inventoria</h1><p id="inventory"></p><div id="presets"></div><div id="shop"></div><button id="emotesOpen">Emote wheel</button></section>
+  <section class="panel" id="gear" hidden>${close}<small>EMUL’S PORTAL &nbsp; / &nbsp; SHOP</small><h1>Inventoria</h1><p id="inventory"></p><div id="presets"></div><div id="shop"></div><button id="emotesOpen">Emote wheel</button></section>
   <section class="panel" id="emotes" hidden>${close}<small>HUNTER</small><h1>Emotes</h1><div id="emotelist"></div></section>
   <section class="panel" id="settings" hidden>${close}<small>SKYLANCE &nbsp; / &nbsp; PAUSED</small><h1>Field settings</h1>
   <button class="primary" id="continue">Continue</button>
@@ -83,12 +84,61 @@ export function layout() {
  <p>Drag to look · WASD move · E / Q altitude · Z / X roll · Scroll zoom · P exit</p><button id="hideUI">Hide HUD &nbsp; [H]</button><p>Press H or tap the scene to restore.</p></section>`
 }
 export function hud(game, quality, debug) {
-  const map = new TacticalMap(game),
+  const map = (game.map = new TacticalMap(game)),
     settings = game.settings
   let last = 0,
     lastPanel = '',
     lastView = '',
-    reset = 0
+    reset = 0,
+    dialogHidden = false,
+    dialogUnread = false,
+    lastDialogue = ''
+  try {
+    dialogHidden = localStorage.getItem('skylance_dialog_hidden') === '1'
+  } catch {}
+  const applyDialogState = () => {
+    const dlg = $('dialog'),
+      showBtn = $('dialogShow')
+    if (dlg) {
+      dlg.classList.toggle('minimized', dialogHidden)
+      dlg.setAttribute('aria-hidden', String(dialogHidden))
+    }
+    if (showBtn) {
+      showBtn.hidden = !dialogHidden
+      const dot = showBtn.querySelector('.dot')
+      if (dot) dot.hidden = !dialogUnread
+    }
+  }
+  const setDialogHidden = (hidden) => {
+    dialogHidden = !!hidden
+    if (!dialogHidden) dialogUnread = false
+    try {
+      localStorage.setItem('skylance_dialog_hidden', dialogHidden ? '1' : '0')
+    } catch {}
+    applyDialogState()
+  }
+  const bindTap = (el, handler) => {
+    if (!el) return
+    let lastAt = 0
+    const run = (ev) => {
+      if (ev?.type === 'pointerup' && ev.pointerType === 'mouse' && ev.button !== 0) return
+      const t = performance.now()
+      if (t - lastAt < 350) return
+      lastAt = t
+      handler(ev)
+    }
+    el.addEventListener('pointerup', (e) => {
+      e.stopPropagation()
+      run(e)
+    })
+    el.addEventListener('click', (e) => {
+      e.stopPropagation()
+      run(e)
+    })
+  }
+  bindTap($('dialogHide'), () => setDialogHidden(true))
+  bindTap($('dialogShow'), () => setDialogHidden(false))
+  applyDialogState()
   for (let b of document.querySelectorAll('.close,#continue')) b.onclick = () => game.action('Escape')
   $('hideUI').onclick = () => (game.clean = true)
   $('game').addEventListener('pointerup', () => {
@@ -289,13 +339,21 @@ export function hud(game, quality, debug) {
     if (now - last < 54 && !change) return
     last = now
     compass()
-    map.paint()
+    if (!document.body.classList.contains('mobile-hud')) map.paint()
     $('hptext').textContent = game.hp + ' / ' + game.maxHp
     $('level').textContent = 'LV. ' + String(1 + a.souls).padStart(2, '0')
     $('hp').style.width = (game.hp / game.maxHp) * 100 + '%'
     $('energy').style.width = game.stamina + '%'
     $('region').textContent = game.region
-    $('tip').textContent = game.dialogue
+    const dlgText = game.dialogue || ''
+    $('tip').textContent = dlgText
+    if (dialogHidden) {
+      if ((dlgText && dlgText !== lastDialogue) || game.toastTime > 0) dialogUnread = true
+    } else {
+      dialogUnread = false
+    }
+    lastDialogue = dlgText
+    applyDialogState()
     const qTitle = document.querySelector('#quest h2')
     if (qTitle && game.missionDirector) qTitle.textContent = game.missionDirector.title
     $('objective').textContent =
@@ -325,20 +383,31 @@ export function hud(game, quality, debug) {
     $('kit').querySelector('span').textContent = kits[a.kit]
     $('skills').hidden = !!game.ride && !(a.mount === 'horse' && a.kit === 1)
     const wb = $('weaponBar')
-    if (wb && game.weapons && !wb.dataset.init) {
-      wb.dataset.init = '1'
-      wb.innerHTML = game.weapons.items
-        .map((it, idx) => `<button data-w="${idx}" title="${it.def.name}">${it.def.name.split(' ')[0]}</button>`)
-        .join('')
-      wb.querySelectorAll('button').forEach((btn) => {
-        btn.onclick = () => {
-          game.weapons.equip(+btn.dataset.w)
-          game.sound.play('latch')
-        }
-      })
-    }
     if (wb && game.weapons) {
-      wb.querySelectorAll('button').forEach((btn, idx) => btn.classList.toggle('active', idx === game.weapons.index))
+      const count = game.weapons.items.length
+      if (wb.dataset.count !== String(count)) {
+        wb.dataset.count = String(count)
+        wb.innerHTML = game.weapons.items
+          .map(
+            (it, idx) =>
+              `<button data-w="${idx}" title="${it.def.name} [${idx + 1}]"><kbd>${idx + 1}</kbd><span>${it.def.name.split(' ')[0]}</span></button>`,
+          )
+          .join('')
+        const syncActive = () => {
+          const activeIdx = game.weapons.next >= 0 ? game.weapons.next : game.weapons.index
+          wb.querySelectorAll('button').forEach((b, idx) => b.classList.toggle('active', idx === activeIdx))
+        }
+        wb.querySelectorAll('button').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation()
+            game.weapons.equip(+btn.dataset.w)
+            syncActive()
+            game.sound.play('latch')
+          }
+        })
+      }
+      const activeIdx = game.weapons.next >= 0 ? game.weapons.next : game.weapons.index
+      wb.querySelectorAll('button').forEach((btn, idx) => btn.classList.toggle('active', idx === activeIdx))
     }
     $('speed').hidden = !a.mount
     $('speed').querySelector('strong').textContent = Math.round(Math.abs(a.speed) * 3.6)
@@ -424,7 +493,7 @@ export function hud(game, quality, debug) {
       if (jailed && !jailBar.dataset.wired) {
         jailBar.dataset.wired = '1'
         jailBar.querySelectorAll('button[data-esc]').forEach((b) => {
-          b.onclick = () => game.lawSystem.tryEscape(b.dataset.esc, game)
+          bindTap(b, () => game.lawSystem.tryEscape(b.dataset.esc, game))
         })
       }
     }

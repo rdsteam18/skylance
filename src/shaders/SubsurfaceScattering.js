@@ -2,7 +2,7 @@ import { sunDir } from './surfaces.js'
 
 /**
  * View-dependent back-lit Subsurface Scattering (SSS) translucency injection
- * for foliage leaves, grass blades, Kestrel's red scarf, Pip's ears, and skin.
+ * for foliage leaves, grass blades, Kestrel's red scarf, Emul's ears, and skin.
  * Safely skips NodeMaterials (WebGPURenderer uses TSL).
  */
 export function applySubsurfaceScattering(

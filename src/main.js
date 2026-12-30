@@ -9,7 +9,8 @@ import { Input, touch } from './core/input.js'
 import { Game, load } from './core/game.js'
 import { Sound } from './core/audio.js'
 import { rigBatches, setTSLMode } from './core/kit.js'
-import { createRenderer, precompileScene } from './core/renderer.js'
+import { createRenderer, createStudioEnvironment, precompileScene } from './core/renderer.js'
+import { InteriorZoneManager } from './world/InteriorZoneManager.js'
 import { detectHardware } from './core/quality.js'
 import { PerformanceGovernor } from './core/PerformanceGovernor.js'
 import { graphics } from './core/graphics.js'
@@ -272,6 +273,22 @@ async function main() {
   game.castle = new CastleBuilder(scene)
   game.castle.group.attach(castleCrown.root)
   installCollisions(game)
+  const interiorZones = (game.interiorZones = new InteriorZoneManager(scene, game))
+  const exteriorGroups = [
+    land.chunks,
+    sky.sky,
+    vehicleFleet?.root,
+    roadPolish?.root,
+    scenicStrip?.root,
+    mountsShowroom?.root,
+    villageRoads?.root,
+    trainSignals?.root,
+    tunnels?.root,
+    westVillage?.group,
+    game.castle?.group,
+    prisonSystem?.group,
+    armyPatrol?.group,
+  ]
   // Full 10-species Wildlife + Survival + 24-slot InventoryUI (anchored cleanly to Village origin)
   const survival = (game.survival = new Survival())
   survival.load(localStorage)
@@ -325,6 +342,13 @@ async function main() {
   if (saved?.weapon) weapons.equip(saved.weapon)
   // Always ensure golden-hour PMREM environment shine is bound on startup
   sky.setEnvironment(true)
+  if (!scene.environment) {
+    const studioEnv = createStudioEnvironment(renderer)
+    if (studioEnv?.texture) {
+      scene.environment = studioEnv.texture
+      game.studioEnv = studioEnv
+    }
+  }
   game.hero.setEnvMap?.(scene.environment)
   const input = (game.input = new Input(canvas, sound, (k, v) => game.action(k, v)))
   input.yaw = game.yaw
@@ -350,6 +374,7 @@ async function main() {
         },
         food: () => game.loot?.eat?.(game),
         tool: (name) => {
+          mobileHud?.releaseAll?.()
           if (name === 'Map') game.menu('map')
           else if (name === 'Drone') game.action('KeyC')
           else if (name === 'Photo') game.action('KeyP')
@@ -362,6 +387,7 @@ async function main() {
         },
       },
     })
+    mobileHud.setWeapons(weapons.items)
   }
   addEventListener('resize', gfx.resize)
   // Auto-request landscape fullscreen on first touch on mobile devices
@@ -380,6 +406,7 @@ async function main() {
   addEventListener('pagehide', () => game.save())
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      mobileHud?.releaseAll?.()
       input.clear()
       sound.ctx?.suspend()
       game.save()
@@ -432,14 +459,18 @@ async function main() {
       armyPatrol.update(dt, game.time, game)
       prisonSystem.update(dt, game.time, game)
       skillsSystem.update(dt)
-      // Area-based visibility culling (Castle vs Open World -> huge FPS boost!)
+      // Area-based visibility culling + full house/castle interior zone occlusion
       const distCastle = Math.hypot(game.pos.x - -220, game.pos.z - -220)
       const inCastleArea = distCastle < 84
       if (vehicleFleet?.root) vehicleFleet.root.visible = !inCastleArea
       if (mountsShowroom?.root) mountsShowroom.root.visible = !inCastleArea
       if (scenicStrip?.root) scenicStrip.root.visible = !inCastleArea
       if (roadPolish?.root) roadPolish.root.visible = !inCastleArea
-      if (prisonSystem?.root) prisonSystem.root.visible = distCastle < 110 || game.lawSystem?.state === 'JAILED'
+      if (prisonSystem?.group) prisonSystem.group.visible = distCastle < 110 || game.lawSystem?.state === 'JAILED'
+      interiorZones.update(game, exteriorGroups, game.hero?.root)
+      if (game.inInterior && game.interiorName === 'Grand Throne Hall' && sky?.sky) {
+        sky.sky.visible = true
+      }
       westVillage.update(dt, game.pos)
       // Staggered ambient/scenery updates (even/odd frames -> eliminates main-thread stutter spikes!)
       if (frameCount % 2 === 0) {
@@ -489,6 +520,10 @@ async function main() {
         input.pitch = Math.max(-1.1, Math.min(1.3, input.pitch + lookBuf.y * 0.0045))
         input.lastDrag = performance.now()
       }
+      const zoomBuf = mobileHud.takeZoom()
+      if (zoomBuf) {
+        input.zoom = Math.max(2.45, Math.min(13, input.zoom + zoomBuf * 0.02))
+      }
       const mode = game.ride?.id || 'foot'
       mobileHud.setMode(mode)
       const k = input.keys
@@ -496,7 +531,16 @@ async function main() {
         if (on) k.add(code)
         else k.delete(code)
       }
-      if (mode === 'foot') {
+      const controlsLocked = game.paused || game.lawSystem?.state === 'JAILED'
+      if (controlsLocked) {
+        input.stick.x = 0
+        input.stick.y = 0
+        setKey('KeyW', false)
+        setKey('KeyS', false)
+        setKey('KeyA', false)
+        setKey('KeyD', false)
+        setKey('ShiftLeft', false)
+      } else if (mode === 'foot') {
         input.stick.x = mobileHud.move.x
         input.stick.y = mobileHud.move.y
         setKey('KeyW', mobileHud.move.y > 0.15)
@@ -522,16 +566,23 @@ async function main() {
       const m = Math.floor((dayNight.hour % 1) * 60)
       mobileHud.setClock(h, m)
       mobileHud.setHeading(-game.cam.yaw)
+      mobileHud.setWeapons(weapons.items)
       mobileHud.setWeapon(weapons.index)
       mobileHud.setInteract(game.hint || null)
-      if (now - lastMiniDraw > 66) {
+      if (!game.panel && now - lastMiniDraw > 66) {
         lastMiniDraw = now
-        const src = document.getElementById('minimap')
-        if (src && src.width > 0) {
-          mobileHud.drawMinimap((ctx, size) => {
-            ctx.clearRect(0, 0, size, size)
-            ctx.drawImage(src, 0, 0, size, size)
+        if (game.map) {
+          mobileHud.drawMinimap((_ctx, _size, canvas) => {
+            game.map.paint(false, canvas)
           })
+        } else {
+          const src = document.getElementById('minimap')
+          if (src && src.width > 0) {
+            mobileHud.drawMinimap((ctx, size) => {
+              ctx.clearRect(0, 0, size, size)
+              ctx.drawImage(src, 0, 0, size, size)
+            })
+          }
         }
       }
     }

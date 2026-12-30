@@ -17,6 +17,13 @@ const SPAWN_POINTS = [
   { x: -215, z: -135 },
 ]
 
+const ACTIVE_RADIUS = 90.0
+const ACTIVE_RADIUS_SQ = ACTIVE_RADIUS * ACTIVE_RADIUS
+const CHASE_RADIUS = 36.0
+const CHASE_RADIUS_SQ = CHASE_RADIUS * CHASE_RADIUS
+const CULL_RADIUS = 120.0
+const CULL_RADIUS_SQ = CULL_RADIUS * CULL_RADIUS
+
 export class DemodogMonsterSystem {
   monsters = []
   loaded = false
@@ -130,51 +137,91 @@ export class DemodogMonsterSystem {
   update(dt, time, game) {
     const pos = game?.pos
     if (!pos) return
-    for (const m of this.monsters) {
+    const playerInside = !!(
+      game.inInterior === true ||
+      game.isIndoors === true ||
+      game.castle?.belowGround?.(pos.x, pos.z, pos.y)
+    )
+    for (let i = 0; i < this.monsters.length; i++) {
+      const m = this.monsters[i]
       if (!m.alive) continue
       const p = m.root.position
+      const dx = pos.x - p.x
+      const dz = pos.z - p.z
+      const dSq = dx * dx + dz * dz
+
+      if (dSq > CULL_RADIUS_SQ) {
+        m.root.visible = false
+        continue
+      }
+      m.root.visible = true
+
+      // Pause outdoor AI, limb updates, and floorAt queries when indoors or outside ACTIVE_RADIUS
+      if (playerInside || dSq > ACTIVE_RADIUS_SQ) {
+        if (!m._resting) {
+          m._resting = true
+          m.clone.position.z = m.baseZ
+          for (let li = 0; li < m.limbs.length; li++) {
+            const limb = m.limbs[li]
+            limb.node.quaternion.copy(limb.rest)
+            limb.node.position.z = limb.originZ
+          }
+          p.y = floorAt(p.x, p.z)
+        }
+        continue
+      }
+      m._resting = false
+
       m.attackCd = Math.max(0, m.attackCd - dt)
       if (m.knock.lengthSq() > 0.01) {
         p.addScaledVector(m.knock, dt)
         m.knock.multiplyScalar(Math.exp(-dt * 8))
       }
-      const dx = pos.x - p.x
-      const dz = pos.z - p.z
-      const d = Math.hypot(dx, dz)
+      const d = Math.sqrt(dSq)
 
-      m.root.visible=d<160
-      if (!m.root.visible) continue
-      const walking=d<36 && d>2.4 && !game.isIndoors
-      const bite=Math.sin(Math.PI*Math.min(1,Math.max(0,(1.35-m.attackCd)/.36)))
-      const swing=walking?Math.sin(time*10+m.phase)*.33:0
-      for(const limb of m.limbs){
-        limb.node.quaternion.copy(limb.rest)
-        limb.node.rotateX(swing*limb.side*(limb.front?1:-1)+(limb.front?bite*.22:0))
+      const walking = d < CHASE_RADIUS && d > 2.4
+      const bite = d < CHASE_RADIUS + 4 ? Math.sin(Math.PI * Math.min(1, Math.max(0, (1.35 - m.attackCd) / 0.36))) : 0
+      const swing = walking ? Math.sin(time * 10 + m.phase) * 0.33 : 0
+      if (walking || bite > 0.001) {
+        for (let li = 0; li < m.limbs.length; li++) {
+          const limb = m.limbs[li]
+          limb.node.quaternion.copy(limb.rest)
+          limb.node.rotateX(swing * limb.side * (limb.front ? 1 : -1) + (limb.front ? bite * 0.22 : 0))
+          limb.node.position.z = limb.originZ + bite * 0.52
+        }
+        m.clone.position.z = m.baseZ + bite * 0.52
+      } else if (m.clone.position.z !== m.baseZ) {
+        m.clone.position.z = m.baseZ
+        for (let li = 0; li < m.limbs.length; li++) {
+          const limb = m.limbs[li]
+          limb.node.quaternion.copy(limb.rest)
+          limb.node.position.z = limb.originZ
+        }
       }
-      m.clone.position.z=m.baseZ+bite*.52
-      for(const limb of m.limbs)limb.node.position.z=limb.originZ+bite*.52
-      p.y=floorAt(p.x,p.z)
-      // Respect house sanctuary!
-      if (d < 36 && !game.isIndoors) {
+
+      if (d < CHASE_RADIUS) {
         if (d > 2.4) {
           const spd = 6.0
           p.x += (dx / d) * spd * dt
           p.z += (dz / d) * spd * dt
-          m.root.position.y = floorAt(p.x, p.z) + Math.abs(Math.sin(time * 9 + m.phase)) * 0.14
-        } else if (m.attackCd <= 0) {
-          m.attackCd = 1.35
-          if (game.a?.guard > 0) {
-            game.sound?.play?.('parry')
-            m.knock.set((-dx / (d||1)) * 9, 0, (-dz / (d||1)) * 9)
-            game.dmgPopup?.(pos, 'PARRY!', 'parry')
-          } else if (game.a?.dodge <= 0 && !game.settings?.godMode) {
-            game.hp = Math.max(0, game.hp - 16)
-            game.sound?.play?.('hit')
-            game.dmgPopup?.(pos, '-16', 'hurt')
+          p.y = floorAt(p.x, p.z) + Math.abs(Math.sin(time * 9 + m.phase)) * 0.14
+        } else {
+          p.y = floorAt(p.x, p.z)
+          if (m.attackCd <= 0) {
+            m.attackCd = 1.35
+            if (game.a?.guard > 0) {
+              game.sound?.play?.('parry')
+              m.knock.set((-dx / (d || 1)) * 9, 0, (-dz / (d || 1)) * 9)
+              game.dmgPopup?.(pos, 'PARRY!', 'parry')
+            } else if (game.a?.dodge <= 0 && !game.settings?.godMode) {
+              game.hp = Math.max(0, game.hp - 16)
+              game.sound?.play?.('hit')
+              game.dmgPopup?.(pos, '-16', 'hurt')
+            }
           }
         }
         m.root.rotation.y = Math.atan2(dx, dz)
-      } else {
+      } else if (m.knock.lengthSq() > 0.01) {
         p.y = floorAt(p.x, p.z)
       }
     }

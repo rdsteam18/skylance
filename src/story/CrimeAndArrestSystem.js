@@ -17,10 +17,10 @@ const DRAG_STAGE3_END = 7.0
 const BUSTED_BANNER = 'BUSTED — ARRESTED BY THE ROYAL ARMY'
 
 const PIP_CALLOUTS = {
-  npc: 'PIP: "Whoa, Kestrel! You struck a citizen! Five-star alarm — 12 to 15 Royal Army officers are closing in! RUN!"',
-  soldier: 'PIP: "Kestrel, no! That was a Royal soldier! The brass bells are ringing — a full ambush squad is swarming us!"',
-  guard: 'PIP: "Alarm tripped! The Royal Guard sounded every horn in the bastion — ambush squad inbound!"',
-  theft: 'PIP: "Busted stealing! Every guard in the district just locked onto us — brace for an ambush!"',
+  npc: 'EMUL: "Whoa, Kestrel! You struck a citizen! Five-star alarm — 12 to 15 Royal Army officers are closing in! RUN!"',
+  soldier: 'EMUL: "Kestrel, no! That was a Royal soldier! The brass bells are ringing — a full ambush squad is swarming us!"',
+  guard: 'EMUL: "Alarm tripped! The Royal Guard sounded every horn in the bastion — ambush squad inbound!"',
+  theft: 'EMUL: "Busted stealing! Every guard in the district just locked onto us — brace for an ambush!"',
 }
 
 function safeGroundY(x, z, fallback = 0) {
@@ -34,6 +34,20 @@ function safeGroundY(x, z, fallback = 0) {
 
 function randomAmbushCount() {
   return MIN_OFFICERS + Math.floor(Math.random() * (MAX_OFFICERS - MIN_OFFICERS + 1))
+}
+
+function releaseControls(game) {
+  if (!game) return
+  game.mobileHud?.releaseAll?.()
+  game.input?.clear?.()
+  game.input?._resetTouch?.()
+  if (game.input) game.input.attackHeld = false
+  if (game.a) game.a.guard = 0
+}
+
+function resetHeroPose(game) {
+  const root = game?.hero?.hunter?.root || game?.hero?.root
+  if (root) root.rotation.x = 0
 }
 
 /**
@@ -287,7 +301,7 @@ export class CrimeAndArrestSystem {
   }
 
   /**
-   * Triggers a 5-star crime alarm, brass bell, panicked Pip callout,
+   * Triggers a 5-star crime alarm, brass bell, panicked Emul callout,
    * and a 12-15 officer ambush squad.
    */
   triggerCrime(game, source = 'npc') {
@@ -301,6 +315,9 @@ export class CrimeAndArrestSystem {
     this.slowMoTimer = 0
     this.timeScale = 1
     this._captureFinalized = false
+    this._dragElapsed = 0
+    this.dragStage = null
+    resetHeroPose(game)
     this.banner = 'WANTED — 5 STARS · ROYAL ARMY AMBUSH'
     this.bannerTimer = 5.5
 
@@ -314,7 +331,7 @@ export class CrimeAndArrestSystem {
 
     const callout =
       PIP_CALLOUTS[source] ||
-      `PIP: "Alarm triggered (${source})! Five flashing stars — ${targetCount} Royal Army officers are ambushing us!"`
+      `EMUL: "Alarm triggered (${source})! Five flashing stars — ${targetCount} Royal Army officers are ambushing us!"`
     game?.say?.(callout, 6.5)
 
     const law = game?.lawSystem
@@ -364,8 +381,12 @@ export class CrimeAndArrestSystem {
     this.timeScale = SLOW_MO_SCALE
     this.captureCount++
     this._captureFinalized = false
+    this._dragElapsed = 0
+    this.dragStage = null
     this.banner = BUSTED_BANNER
     this.bannerTimer = 6.5
+
+    releaseControls(game)
 
     if (game) {
       game.toast = BUSTED_BANNER
@@ -389,7 +410,11 @@ export class CrimeAndArrestSystem {
     this.stars = 0
     this.timeScale = 1
     this.slowMoTimer = 0
+    this._dragElapsed = 0
+    this.dragStage = null
     this._clearStandaloneSquad()
+    resetHeroPose(game)
+    releaseControls(game)
 
     if (game) {
       game.karma = 0
@@ -397,6 +422,11 @@ export class CrimeAndArrestSystem {
 
     if (typeof game?.prisonSystem?.imprison === 'function') {
       game.prisonSystem.imprison(game)
+      if (game?.lawSystem) {
+        game.lawSystem.state = 'JAILED'
+        game.lawSystem.stars = 0
+        game.lawSystem._clearOfficers?.()
+      }
     } else if (typeof game?.lawSystem?.busted === 'function') {
       game.lawSystem.busted(game)
     } else if (game) {
@@ -409,6 +439,7 @@ export class CrimeAndArrestSystem {
   }
 
   clear(game, message = '') {
+    const wasCapturedFlow = this.state === 'CAPTURING' || this.state === 'CAPTURED'
     this.state = 'CLEAR'
     this.stars = 0
     this.source = ''
@@ -423,6 +454,11 @@ export class CrimeAndArrestSystem {
     this._dragElapsed = 0
     this.dragStage = null
     this._clearStandaloneSquad()
+
+    if (wasCapturedFlow) {
+      resetHeroPose(game)
+      releaseControls(game)
+    }
 
     if (game) {
       game.karma = 0
@@ -462,7 +498,7 @@ export class CrimeAndArrestSystem {
     if (this.state === 'MANHUNT' && this.officers.length > 0 && aliveLeft === 0) {
       game?.economy?.earn?.(150, game, 'Ambush squad defeated')
       if (game) game.shards = (game.shards || 0) + 20
-      this.clear(game, 'PIP: "You defeated the entire squad! +150 Gold, +20 Shards! Heat cleared!"')
+      this.clear(game, 'EMUL: "You defeated the entire squad! +150 Gold, +20 Shards! Heat cleared!"')
     }
     return hits
   }
@@ -493,7 +529,7 @@ export class CrimeAndArrestSystem {
           if (this.state === 'MANHUNT' && this.officers.every((x) => !x.alive)) {
             g?.economy?.earn?.(150, g, 'Ambush squad defeated')
             if (g) g.shards = (g.shards || 0) + 20
-            this.clear(g, 'PIP: "You defeated the entire squad! +150 Gold, +20 Shards!"')
+            this.clear(g, 'EMUL: "You defeated the entire squad! +150 Gold, +20 Shards!"')
           }
         }
       },
@@ -572,7 +608,7 @@ export class CrimeAndArrestSystem {
     }
 
     if (aliveCount === 0 && this.state === 'MANHUNT') {
-      this.clear(game, 'PIP: "You routed the Royal Army ambush! Wanted level cleared."')
+      this.clear(game, 'EMUL: "You routed the Royal Army ambush! Wanted level cleared."')
     }
   }
 
@@ -591,43 +627,45 @@ export class CrimeAndArrestSystem {
       this._syncKarmaHud(true)
       const pPos = game?.pos
       const root = game?.hero?.hunter?.root || game?.hero?.root
-      if (pPos && this._dragElapsed < DRAG_STAGE1_END) {
+      if (this._dragElapsed < DRAG_STAGE1_END) {
         // Stage 1 — Subdued / Kneeling Capture (1.5s)
         this.dragStage = 'subdued'
         if (root) root.rotation.x = Math.min(0.42, (this._dragElapsed / DRAG_STAGE1_END) * 0.42)
-      } else if (pPos && this._dragElapsed < DRAG_STAGE2_END) {
+      } else if (this._dragElapsed < DRAG_STAGE2_END) {
         // Stage 2 — Two-Officer Physical Drag March (4.0s)
         if (this.dragStage !== 'drag') {
           this.dragStage = 'drag'
-          game?.say?.('Pip: "Hang on! They’re dragging you toward Bastion Prison! Look for a loose wall or key inside!"', 4.5)
+          game?.say?.('Emul: "Hang on! They’re dragging you toward Bastion Prison! Look for a loose wall or key inside!"', 4.5)
         }
-        const prison = game?.prisonSystem?.origin || { x: -220, z: -220 }
-        const tx = prison.x - 27,
-          tz = prison.z + 8
-        const dx = tx - pPos.x,
-          dz = tz - pPos.z
-        const d = Math.hypot(dx, dz) || 1
-        const marchSpd = Math.min(4.8, d * 0.85)
-        const nx = pPos.x + (dx / d) * marchSpd * step
-        const nz = pPos.z + (dz / d) * marchSpd * step
-        const ny = safeGroundY(nx, nz, pPos.y)
-        pPos.set(nx, ny, nz)
-        game?.state?.relocate?.(pPos)
-        if (root) root.rotation.x = 0.49 // ~28 deg slumped forward
-        const escorts = this._getActiveOfficers(game).filter((o) => o?.alive).slice(0, 2)
-        const yaw = Math.atan2(dx, dz)
-        const rightX = Math.cos(yaw),
-          rightZ = -Math.sin(yaw)
-        escorts.forEach((e, idx) => {
-          const side = idx === 0 ? -0.75 : 0.75
-          e.x = nx + rightX * side
-          e.z = nz + rightZ * side
-          e.y = safeGroundY(e.x, e.z, ny)
-          if (e.mesh) {
-            e.mesh.position.set(e.x, e.y + Math.abs(Math.sin(time * 9 + idx)) * 0.06, e.z)
-            e.mesh.rotation.y = yaw
-          }
-        })
+        if (pPos) {
+          const prison = game?.prisonSystem?.origin || { x: -220, z: -220 }
+          const tx = prison.x - 27,
+            tz = prison.z + 8
+          const dx = tx - pPos.x,
+            dz = tz - pPos.z
+          const d = Math.hypot(dx, dz) || 1
+          const marchSpd = Math.min(4.8, d * 0.85)
+          const nx = pPos.x + (dx / d) * marchSpd * step
+          const nz = pPos.z + (dz / d) * marchSpd * step
+          const ny = safeGroundY(nx, nz, pPos.y)
+          pPos.set(nx, ny, nz)
+          game?.state?.relocate?.(pPos)
+          if (root) root.rotation.x = 0.49 // ~28 deg slumped forward
+          const escorts = this._getActiveOfficers(game).filter((o) => o?.alive).slice(0, 2)
+          const yaw = Math.atan2(dx, dz)
+          const rightX = Math.cos(yaw),
+            rightZ = -Math.sin(yaw)
+          escorts.forEach((e, idx) => {
+            const side = idx === 0 ? -0.75 : 0.75
+            e.x = nx + rightX * side
+            e.z = nz + rightZ * side
+            e.y = safeGroundY(e.x, e.z, ny)
+            if (e.mesh) {
+              e.mesh.position.set(e.x, e.y + Math.abs(Math.sin(time * 9 + idx)) * 0.06, e.z)
+              e.mesh.rotation.y = yaw
+            }
+          })
+        }
       } else if (this._dragElapsed < DRAG_STAGE3_END) {
         // Stage 3 — Tossed into open cell & Iron Door swung shut (90° hinge)
         if (this.dragStage !== 'cell_lock') {
@@ -661,6 +699,8 @@ export class CrimeAndArrestSystem {
     }
 
     if (this.state === 'CLEAR') {
+      this.timeScale = 1
+      this.slowMoTimer = 0
       // Sync if lawSystem started a wanted state externally
       if (game?.lawSystem?.state === 'WANTED') {
         this.triggerCrime(game, game.lawSystem.reason || 'npc')
@@ -679,6 +719,13 @@ export class CrimeAndArrestSystem {
         this.state = 'CAPTURED'
         this.stars = 0
         this.timeScale = 1
+        this.slowMoTimer = 0
+        this._dragElapsed = 0
+        this.dragStage = null
+        this._captureFinalized = true
+        this._clearStandaloneSquad()
+        resetHeroPose(game)
+        releaseControls(game)
         this._syncKarmaHud(false)
         return
       }
@@ -694,6 +741,10 @@ export class CrimeAndArrestSystem {
   }
 
   dispose() {
+    this.timeScale = 1
+    this.slowMoTimer = 0
+    this._dragElapsed = 0
+    this.dragStage = null
     this._clearStandaloneSquad()
     this.scene?.remove?.(this.group)
 

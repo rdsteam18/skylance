@@ -9,6 +9,8 @@ import { disposeObject } from '../stability/dispose.mjs'
 const WATER_LEVEL = -1.65
 const DEEP_WATER_Y = -1.85
 const DRY_SPAWN_Y = -1.35
+const ACTIVE_RADIUS = 90.0
+const CULL_RADIUS = 115.0
 
 // Castle moat ring bounds (matches CastleLayout.js / terrain.js)
 const CASTLE_X = -220
@@ -201,30 +203,58 @@ export class NightMonsterSystem {
     const now = (game.time || 0)
     // Keep monsters out of safe village hub (Firstia center)
     const inSafeZone = Math.hypot(pos.x, pos.z - 72) < 28
+    const playerIndoors = !!(
+      game.inInterior === true ||
+      game.isIndoors === true ||
+      game.castle?.belowGround?.(pos.x, pos.z, pos.y)
+    )
 
-    this.spawnTimer -= step
-    if (!inSafeZone && this.spawnTimer <= 0 && this.monsters.length < 6) {
-      this.spawnTimer = 8
-      const ang = Math.random() * PI * 2
-      const dist = 35 + Math.random() * 25
-      const sx = pos.x + Math.cos(ang) * dist
-      const sz = pos.z + Math.sin(ang) * dist
-      const roll=Math.random()
-      this._spawn(!this.monsters.length||roll<.35?'skeleton':roll<.77?'wolf':'golem',sx,sz,game)
+    if (!inSafeZone && !playerIndoors) {
+      this.spawnTimer -= step
+      if (this.spawnTimer <= 0 && this.monsters.length < 6) {
+        this.spawnTimer = 8
+        const ang = Math.random() * PI * 2
+        const dist = 35 + Math.random() * 25
+        const sx = pos.x + Math.cos(ang) * dist
+        const sz = pos.z + Math.sin(ang) * dist
+        const roll = Math.random()
+        this._spawn(!this.monsters.length || roll < 0.35 ? 'skeleton' : roll < 0.77 ? 'wolf' : 'golem', sx, sz, game)
+      }
     }
 
-    const playerIndoors = !!game.isIndoors
     const playerInDeepWater = pos.y < WATER_LEVEL - 0.1 && floorAt(pos.x, pos.z) < DEEP_WATER_Y
 
     for (let i = this.monsters.length - 1; i >= 0; i--) {
       const m = this.monsters[i]
       if (!m || !m.alive) {
-        if (m?.root) disposeObject(m.root, { retain: [this.telegraphGeo,...(this.sharedMaps||[])] })
+        if (m?.root) disposeObject(m.root, { retain: [this.telegraphGeo, ...(this.sharedMaps || [])] })
         this.monsters.splice(i, 1)
         continue
       }
 
       const p = m.root.position
+      const rawDx = pos.x - p.x
+      const rawDz = pos.z - p.z
+      const dSq = rawDx * rawDx + rawDz * rawDz
+
+      // Cull and fully pause far-away monsters (zero AI/pose/terrain CPU)
+      if (dSq > CULL_RADIUS * CULL_RADIUS) {
+        m.root.visible = false
+        m.state = 'chase'
+        m.stateTimer = 0
+        m.telegraphMat.opacity = 0
+        continue
+      }
+      m.root.visible = true
+
+      // Pause AI & pose updates outside ACTIVE_RADIUS (still visible until CULL_RADIUS)
+      if (dSq > ACTIVE_RADIUS * ACTIVE_RADIUS) {
+        m.state = 'chase'
+        m.stateTimer = 0
+        m.telegraphMat.opacity = 0
+        continue
+      }
+
       const isWolf = m.kind === 'wolf'
       const attackRange = isWolf ? 2.4 : 2.85
       m.attackCd = Math.max(0, m.attackCd - step)
@@ -237,39 +267,40 @@ export class NightMonsterSystem {
         m.accentMat.emissiveIntensity = isWolf ? 3.4 : 3.0
       }
 
+      const d = Math.sqrt(dSq)
+      const dx = d > 1e-4 ? rawDx / d : 0
+      const dz = d > 1e-4 ? rawDz / d : 1
+      const yaw = d > 1e-4 ? Math.atan2(-rawDx, -rawDz) : m.root.rotation.y
+
+      // Safe sanctuary: monsters CANNOT enter houses/interiors or attack through closed doors/walls
+      if (playerIndoors) {
+        m.state = 'chase'
+        m.stateTimer = 0
+        m.attackCd = Math.max(m.attackCd, 0.55)
+        m.telegraphMat.opacity = damp(m.telegraphMat.opacity, 0, 10, step)
+        if (d < 24) {
+          m.root.scale.set(
+            damp(m.root.scale.x, 1, 8, step),
+            damp(m.root.scale.y, 1, 8, step),
+            damp(m.root.scale.z, 1, 8, step),
+          )
+          m.legs.forEach((l) => (l.rotation.x = damp(l.rotation.x, 0, 8, step)))
+          this._pushOutOfHouses(p, game, 6.2)
+          p.y = monsterGroundY(p.x, p.z)
+          m.root.rotation.y = yaw
+        }
+        continue
+      }
+
       // Apply knockback safely (respecting shoreline & walls)
       if (m.knock.lengthSq() > 0.01) {
         this._moveWithConstraints(p, m.knock.x * step, m.knock.z * step, game)
         m.knock.multiplyScalar(Math.exp(-step * 8))
       }
 
-      const rawDx = pos.x - p.x
-      const rawDz = pos.z - p.z
-      const d = Math.hypot(rawDx, rawDz)
-      const dx = d > 1e-4 ? rawDx / d : 0
-      const dz = d > 1e-4 ? rawDz / d : 1
-      const yaw = d > 1e-4 ? Math.atan2(-rawDx, -rawDz) : m.root.rotation.y
       m.beast?.pose(now,m.state==='wind'?Math.min(1,((isWolf?.52:.78)-m.stateTimer)*4):0,
         m.state==='recover'&&!m.parried?Math.max(0,1-((isWolf?.42:.72)-m.stateTimer)*3):0)
       m.skeleton?.pose(now,m.parried?'stunned':m.state,m.stateTimer,m.state==='chase'&&d>attackRange&&!playerInDeepWater&&!playerIndoors)
-
-      // Safe sanctuary: monsters CANNOT enter houses or attack through closed doors/walls
-      if (playerIndoors) {
-        m.state = 'chase'
-        m.stateTimer = 0
-        m.attackCd = Math.max(m.attackCd, 0.55)
-        m.telegraphMat.opacity = damp(m.telegraphMat.opacity, 0, 10, step)
-        m.root.scale.set(
-          damp(m.root.scale.x, 1, 8, step),
-          damp(m.root.scale.y, 1, 8, step),
-          damp(m.root.scale.z, 1, 8, step),
-        )
-        m.legs.forEach((l) => (l.rotation.x = damp(l.rotation.x, 0, 8, step)))
-        this._pushOutOfHouses(p, game, 6.2)
-        p.y = monsterGroundY(p.x, p.z)
-        m.root.rotation.y = yaw
-        continue
-      }
 
       // Smooth state machine: chase -> wind (clear telegraph) -> single strike -> recover
       if (m.state === 'chase') {

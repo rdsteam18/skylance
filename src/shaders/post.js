@@ -17,6 +17,7 @@ function createSunFlareSprite(scene) {
     c.fillStyle = g
     c.fillRect(0, 0, w, h)
   })
+  tex.colorSpace = T.SRGBColorSpace
   const mat = new T.SpriteMaterial({
     map: tex,
     color: 0xffd28a,
@@ -30,6 +31,7 @@ function createSunFlareSprite(scene) {
   sprite.scale.set(220, 18, 1)
   sprite.renderOrder = 999
   sprite.frustumCulled = false
+  sprite.visible = false
   scene.add(sprite)
   return sprite
 }
@@ -39,6 +41,13 @@ export function post(renderer, scene) {
   const flareSprite = scene ? createSunFlareSprite(scene) : null
   const _sunWorld = V()
   const _sunNDC = V()
+
+  function disposeFlare() {
+    if (!flareSprite) return
+    flareSprite.parent?.remove(flareSprite)
+    flareSprite.material?.map?.dispose?.()
+    flareSprite.material?.dispose?.()
+  }
 
   function updateSunFlare(cam, settings) {
     if (!flareSprite) return
@@ -59,15 +68,28 @@ export function post(renderer, scene) {
   }
 
   if (isNode) {
-    return function (s, cam, quality, settings) {
+    const renderNodePost = function (s, cam, quality, settings) {
       updateSunFlare(cam, settings)
       return renderer.render(s, cam)
     }
+    renderNodePost.dispose = disposeFlare
+    return renderNodePost
   }
 
+  const depthTexture = new T.DepthTexture(1, 1)
+  depthTexture.format = T.DepthFormat
+  depthTexture.type = T.UnsignedIntType
+  depthTexture.wrapS = depthTexture.wrapT = T.ClampToEdgeWrapping
   const rt = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
-    depthTexture: new T.DepthTexture(1, 1),
+    minFilter: T.LinearFilter,
+    magFilter: T.LinearFilter,
+    wrapS: T.ClampToEdgeWrapping,
+    wrapT: T.ClampToEdgeWrapping,
+    generateMipmaps: false,
+    depthBuffer: true,
+    stencilBuffer: false,
+    depthTexture,
   })
   const u = {
     frame: rt.texture,
@@ -92,8 +114,8 @@ export function post(renderer, scene) {
       fragmentShader: `varying vec2 v;
  uniform sampler2D frame,depthTex;uniform vec2 texel,sun;uniform mat4 inv,previous;
  uniform int rays;uniform float reflectWet,blur;uniform bool ao,bloom;
- float dep(vec2 p){return texture2D(depthTex,p).x;}
- vec3 tap(vec2 p){return texture2D(frame,p).rgb;}
+ float dep(vec2 p){return texture2D(depthTex,clamp(p,0.,1.)).x;}
+ vec3 tap(vec2 p){return texture2D(frame,clamp(p,0.,1.)).rgb;}
  void main(){
   float z=dep(v);vec3 col=tap(v);
   vec2 dx=vec2(texel.x,0.),dy=vec2(0.,texel.y);
@@ -111,12 +133,15 @@ export function post(renderer, scene) {
    }
    if(blur>0.){
     vec4 old=previous*inv*vec4(v*2.-1.,z*2.-1.,1.);
-    vec2 vel=clamp((old.xy/old.w*.5+.5-v)*blur,vec2(-.022),vec2(.022));
-    col=(2.*col+tap(v+vel*.25)+tap(v+vel*.55)+tap(v+vel))*.2;
+    if(abs(old.w)>.0001){
+     vec2 vel=clamp((old.xy/old.w*.5+.5-v)*blur,vec2(-.022),vec2(.022));
+     col=(2.*col+tap(v+vel*.25)+tap(v+vel*.55)+tap(v+vel))*.2;
+    }
    }
    if(reflectWet>0. && v.y<.49){
     vec2 p=v;float ray=z;
     for(int i=0;i<18;i++){p.y+=.016;ray+=.00024;
+     if(p.y>=1.)break;
      if(dep(p)<ray && dep(p)>z+.0001){col=mix(col,tap(p),reflectWet*.23);break;}}
    }
   }
@@ -149,14 +174,25 @@ export function post(renderer, scene) {
     }),
   )
   const vp = new T.Matrix4()
-  return function (s, cam, quality, settings, speed) {
+  let hasPrev = false
+  const renderPost = function (s, cam, quality, settings, speed) {
     updateSunFlare(cam, settings)
-    if (quality < 2 || !settings.post) {
+    if (quality < 2) {
       if (rt.width > 1) rt.setSize(1, 1)
+      hasPrev = false
+      return renderer.render(s, cam)
+    }
+    if (!settings.post) {
+      // Keep the allocated RT intact across quick toggle-offs to avoid VRAM reallocation hitches.
+      hasPrev = false
       return renderer.render(s, cam)
     }
     const { width, height } = renderer.domElement
-    if (rt.width !== width || rt.height !== height) rt.setSize(width, height)
+    if (width <= 0 || height <= 0) return renderer.render(s, cam)
+    if (rt.width !== width || rt.height !== height) {
+      rt.setSize(width, height)
+      hasPrev = false
+    }
     u.texel.set(1 / width, 1 / height)
     renderer.setRenderTarget(rt)
     renderer.render(s, cam)
@@ -164,13 +200,24 @@ export function post(renderer, scene) {
     _sunNDC.copy(cam.position).addScaledVector(sunDir.value, 100).project(cam)
     u.sun.set(_sunNDC.z > 1 ? -5 : _sunNDC.x * 0.5 + 0.5, _sunNDC.y * 0.5 + 0.5)
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
-    u.inv.copy(vp).invert()
-    uniforms.blur.value = settings.blur ? Math.min(0.38, speed * 0.014) : 0
-    uniforms.bloom.value = settings.bloom
-    uniforms.ao.value = settings.ao
+    const safeSpeed = Number.isFinite(speed) ? speed : 0
+    const blurAmt = settings.blur && hasPrev ? Math.min(0.38, safeSpeed * 0.014) : 0
+    if (blurAmt > 0) u.inv.copy(vp).invert()
+    uniforms.blur.value = blurAmt
+    uniforms.bloom.value = !!settings.bloom
+    uniforms.ao.value = !!settings.ao
     uniforms.rays.value = quality === 3 ? 32 : 12
     uniforms.reflectWet.value = quality === 3 ? rain.value : 0
     quad.render(renderer)
     u.previous.copy(vp)
+    hasPrev = true
   }
+  renderPost.dispose = function () {
+    disposeFlare()
+    depthTexture.dispose()
+    rt.dispose()
+    quad.material.dispose()
+    quad.dispose()
+  }
+  return renderPost
 }
