@@ -172,8 +172,11 @@ async function main() {
   const sky = atmosphere(scene, renderer)
   await progress(32, 'Eroding the plains and building BVH index…')
   const opt = await optimizer
+  const isMobileBoot =
+    (typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) ||
+    Math.min(innerWidth, innerHeight) <= 600
   const land = landscape(scene, blocks, opt),
-    water = ocean(scene)
+    water = ocean(scene, { isMobile: isMobileBoot })
   const bvh = new TerrainBVH(land.chunks)
   setActiveBVH(bvh)
   await progress(51, 'Building Firstia and batching props…')
@@ -355,7 +358,7 @@ async function main() {
   occlusion.populateFromWorld(game)
   occlusion.registerWorldTargets(game)
   const enemyGrid = (game.enemyGrid = new EnemySpatialGrid({ cellSize: 12 }))
-  const flowField = (game.flowField = new FlowFieldSystem({ gridSize: 37, cellSize: 4.0 }))
+  const flowField = (game.flowField = new FlowFieldSystem())
   const crowdVAT = (game.crowdVAT = new CrowdVATSystem(scene, { keepRealBones: 10 }))
   const lodSystem = (game.lodSystem = new LODSystem(scene, { switchDist: game.graphics.isMobile ? 42 : 68 }))
   lodSystem.registerWorld(game, { isMobile: game.graphics.isMobile })
@@ -553,7 +556,7 @@ async function main() {
       lowPolyForest.update(game.time, weather.wind)
       enemyGrid.rebuildFromGame(game)
       flowField.update(dt, game.pos, game, (wx, wz) => floorAt(wx, wz) >= -1.85)
-      if (game.hero?.setLookTarget) {
+      if (game.hero?.setLookTarget && frameCount % 4 === 0) {
         let bestPos = null
         let bestSq = 14 * 14
         const px = game.pos.x, pz = game.pos.z
@@ -687,31 +690,33 @@ async function main() {
         setKey('KeyD', mobileHud.drive.steer > 0)
         setKey('ShiftLeft', false)
       }
-      mobileHud.setStats(game.hp / game.maxHp, game.stamina / 100)
-      mobileHud.setQuest(
-        missionDirector.act === 3 ? 'ACT 3' : missionDirector.act === 2 ? 'ACT 2' : 'ACT 1',
-        missionDirector.act >= 2 ? missionDirector.objective : game.objective,
-      )
-      const h = Math.floor(dayNight.hour) % 24
-      const m = Math.floor((dayNight.hour % 1) * 60)
-      mobileHud.setClock(h, m)
-      mobileHud.setHeading(-game.cam.yaw)
-      mobileHud.setWeapons(weapons.items)
-      mobileHud.setWeapon(weapons.index)
-      mobileHud.setInteract(game.hint || null)
-      if (!game.panel && now - lastMiniDraw > 66) {
-        lastMiniDraw = now
-        if (game.map) {
-          mobileHud.drawMinimap((_ctx, _size, canvas) => {
-            game.map.paint(false, canvas)
-          })
-        } else {
-          const src = document.getElementById('minimap')
-          if (src && src.width > 0) {
-            mobileHud.drawMinimap((ctx, size) => {
-              ctx.clearRect(0, 0, size, size)
-              ctx.drawImage(src, 0, 0, size, size)
+      if (!game.panel) {
+        mobileHud.setStats(game.hp / game.maxHp, game.stamina / 100)
+        mobileHud.setQuest(
+          missionDirector.act === 3 ? 'ACT 3' : missionDirector.act === 2 ? 'ACT 2' : 'ACT 1',
+          missionDirector.act >= 2 ? missionDirector.objective : game.objective,
+        )
+        const h = Math.floor(dayNight.hour) % 24
+        const m = Math.floor((dayNight.hour % 1) * 60)
+        mobileHud.setClock(h, m)
+        mobileHud.setHeading(-game.cam.yaw)
+        mobileHud.setWeapons(weapons.items)
+        mobileHud.setWeapon(weapons.index)
+        mobileHud.setInteract(game.hint || null)
+        if (now - lastMiniDraw > 250) {
+          lastMiniDraw = now
+          if (game.map) {
+            mobileHud.drawMinimap((_ctx, _size, canvas) => {
+              game.map.paint(false, canvas)
             })
+          } else {
+            const src = document.getElementById('minimap')
+            if (src && src.width > 0) {
+              mobileHud.drawMinimap((ctx, size) => {
+                ctx.clearRect(0, 0, size, size)
+                ctx.drawImage(src, 0, 0, size, size)
+              })
+            }
           }
         }
       }

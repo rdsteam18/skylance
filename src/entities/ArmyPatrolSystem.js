@@ -1,7 +1,8 @@
 // src/entities/ArmyPatrolSystem.js
 // Living garrison patrol AI across Castle, Firstia Grand Town, Aetherwind, and Tidewatch Harbor.
 // Reuses createSoldierRig from ./SoldierRigFactory.js.
-// Features active Monsters-vs-Soldiers defense (28m aggro, chase, strike, VFX, sound, +10 Gold bounty),
+// Features villager-defense AI (only engages monsters threatening living villagers within 14m,
+// disengages past 20m, zero player bounty/gold/say rewards on soldier kills),
 // friendly closed-loop patrols with Kestrel salute, and damageNearby() crime hook.
 // ZERO external URLs, ZERO THREE.PointLights, ZERO per-frame allocations inside update().
 
@@ -11,6 +12,10 @@ import { floorAt } from '../world/terrain.js'
 
 const AGGRO_RANGE = 28.0
 const AGGRO_RANGE_SQ = AGGRO_RANGE * AGGRO_RANGE
+const VILLAGER_DEFENSE_RADIUS = 14.0
+const VILLAGER_DEFENSE_RADIUS_SQ = VILLAGER_DEFENSE_RADIUS * VILLAGER_DEFENSE_RADIUS
+const VILLAGER_DISENGAGE_RADIUS = 20.0
+const VILLAGER_DISENGAGE_RADIUS_SQ = VILLAGER_DISENGAGE_RADIUS * VILLAGER_DISENGAGE_RADIUS
 const SALUTE_RANGE = 8.5
 const SALUTE_RANGE_SQ = SALUTE_RANGE * SALUTE_RANGE
 const ACTIVE_COMBAT_RADIUS = 72.0
@@ -213,7 +218,8 @@ export class ArmyPatrolSystem {
     let bestDistSq = AGGRO_RANGE_SQ
     for (let i = 0; i < monsters.length; i++) {
       const m = monsters[i]
-      if (!this._live(m) || Math.abs(m.root.position.y-s.y)>5) continue
+      if (!this._live(m) || Math.abs((m.root.position.y || 0) - s.y) > 5) continue
+      if (!this._isMonsterThreateningVillager(m, VILLAGER_DEFENSE_RADIUS_SQ)) continue
       const mp = m.root.position
       const dx = mp.x - s.x
       const dz = mp.z - s.z
@@ -228,19 +234,7 @@ export class ArmyPatrolSystem {
 
   _awardMonsterBounty(m, mPos, game) {
     m.alive = false
-    if (game?.economy?.earn) {
-      game.economy.earn(10, game, 'Garrison bounty')
-    } else if (game) {
-      game.gold = (game.gold || 0) + 10
-    }
     game?.vfx?.emitSparks?.(mPos, 16, 0xffd15c)
-    game?.dmgPopup?.(mPos, '+10 Gold', 'parry')
-    game?.say?.(
-      m.kind === 'golem'
-        ? 'Garrison guards shattered a Crystal Golem! (+10 Gold bounty)'
-        : 'Garrison guards defeated a monster! (+10 Gold bounty)',
-      3.0,
-    )
   }
 
   _triggerCrime(game) {
@@ -294,6 +288,56 @@ export class ArmyPatrolSystem {
   _reported = new Set()
   _squadTmp = []
   _availTmp = []
+  _villagerPos = []
+  _villagerCount = 0
+  _villagerSet = new Set()
+  _anyDefenseThreat = false
+  _anyDisengageThreat = false
+
+  _refreshVillagerCache(game) {
+    const pos = this._villagerPos
+    const set = this._villagerSet
+    set.clear()
+    let count = 0
+    const crowd = game?.crowd
+    if (crowd) {
+      for (let i = 0; i < crowd.length; i++) {
+        const v = crowd[i]
+        if (!v || v.alive === false) continue
+        const p = v.root?.position
+        if (!p) continue
+        const base = count * 3
+        pos[base] = p.x
+        pos[base + 1] = p.y || 0
+        pos[base + 2] = p.z
+        set.add(v)
+        count++
+      }
+    }
+    this._villagerCount = count
+    return count
+  }
+
+  _isMonsterThreateningVillager(m, radiusSq = VILLAGER_DEFENSE_RADIUS_SQ) {
+    if (!m || !m.root?.position) return false
+    if (m.target && this._villagerSet.has(m.target)) return true
+    const count = this._villagerCount
+    if (count === 0) return false
+    const mp = m.root.position
+    const mx = mp.x
+    const my = mp.y || 0
+    const mz = mp.z
+    const pos = this._villagerPos
+    for (let i = 0; i < count; i++) {
+      const base = i * 3
+      const dy = my - pos[base + 1]
+      if (dy > 5 || dy < -5) continue
+      const dx = mx - pos[base]
+      const dz = mz - pos[base + 2]
+      if (dx * dx + dz * dz <= radiusSq) return true
+    }
+    return false
+  }
 
   _isPlayerInInterior(game, pPos) {
     if (!game) return false
@@ -370,9 +414,29 @@ export class ArmyPatrolSystem {
     for(const m of this.threats){
       if(!this._live(m))continue
       const q=m.root.position
-      if(Math.abs(q.y-p.y)>height)continue
+      if(Math.abs((q.y||0)-(p.y||0))>height)continue
       const d=(q.x-p.x)**2+(q.z-p.z)**2
       if(d<best){best=d;target=m}
+    }
+    return target
+  }
+
+  nearestThreatening(p, range = 26, height = 4, radiusSq = VILLAGER_DEFENSE_RADIUS_SQ) {
+    let target = null
+    let best = range * range
+    for (let i = 0; i < this.threats.length; i++) {
+      const m = this.threats[i]
+      if (!this._live(m)) continue
+      const q = m.root.position
+      if (Math.abs((q.y || 0) - (p.y || 0)) > height) continue
+      if (!this._isMonsterThreateningVillager(m, radiusSq)) continue
+      const dx = q.x - p.x
+      const dz = q.z - p.z
+      const d = dx * dx + dz * dz
+      if (d < best) {
+        best = d
+        target = m
+      }
     }
     return target
   }
@@ -384,7 +448,16 @@ export class ArmyPatrolSystem {
     if(game.regionalBosses?.bosses?.includes(m))return game.regionalBosses.damageNearby(p,0,damage,6,game)
     if(m===game.abyssalBoss || m===game.lycagon)return m.damageNearby(p,0,damage,6,game)
     const dx=p.x-origin.x,dz=p.z-origin.z,d=Math.hypot(dx,dz)||1
-    if(m.combatTarget)return m.combatTarget.takeDamage({amount:damage,hitPoint:p,dirX:dx/d,dirZ:dz/d,knockback:4,game})
+    if(m.combatTarget){
+      // Pass null game for non-boss targets so soldier kills never grant player gold/shards/say.
+      const isBoss=m===game.ashfall?.boss
+      m.combatTarget.takeDamage({amount:damage,hitPoint:p,dirX:dx/d,dirZ:dz/d,knockback:4,game:isBoss?game:null})
+      if(!isBoss){
+        game.vfx?.emitSparks?.(p,8,0xffd15c)
+        game.sound?.play?.(m.kind==='golem'?'clang':'hit')
+      }
+      return
+    }
     m.hp-=damage
     m.hitFlash=.14
     if(m.knock){m.knock.x+=dx/d*4.5;m.knock.z+=dz/d*4.5}
@@ -429,10 +502,12 @@ export class ArmyPatrolSystem {
         guard.beam.visible = guard.beamTime > 0
       }
       if (guard.dead || !guard.group.visible) continue
-      const p = guard.group.getWorldPosition(this._guardPos)
-      // Only acquire monsters already filtered to ACTIVE_COMBAT_RADIUS around the player.
-      const m = this.nearest(p, 32, 22)
       guard.shot = Math.max(0, (guard.shot || 0) - dt)
+      // Only defend against monsters actively threatening a living villager.
+      const m = this._anyDefenseThreat
+        ? this.nearestThreatening(guard.group.getWorldPosition(this._guardPos), 32, 22, VILLAGER_DEFENSE_RADIUS_SQ)
+        : null
+      const p = this._guardPos
       if (!m) {
         if (guard.aiming) {
           guard.armR.rotation.x = 0
@@ -477,7 +552,7 @@ export class ArmyPatrolSystem {
     }
   }
 
-  _scanVillage(game) {
+  _scanVillage(game, useCachedVillagers = false) {
     const pPos = game?.pos
     const hasPlayer = !!(pPos && Number.isFinite(pPos.x) && Number.isFinite(pPos.z))
     const threats = this.threats
@@ -485,30 +560,53 @@ export class ArmyPatrolSystem {
       for (let i = 0; i < this.soldiers.length; i++) this.soldiers[i].alarmTarget = null
       return
     }
+    if (!useCachedVillagers) {
+      this._refreshVillagerCache(game)
+    }
+
+    for (let i = 0; i < this.soldiers.length; i++) {
+      const s = this.soldiers[i]
+      if (
+        s.alarmTarget &&
+        (!threats.includes(s.alarmTarget) ||
+          !this._live(s.alarmTarget) ||
+          !this._isMonsterThreateningVillager(s.alarmTarget, VILLAGER_DISENGAGE_RADIUS_SQ))
+      ) {
+        s.alarmTarget = null
+      }
+    }
+
+    if (useCachedVillagers && !this._anyDefenseThreat) return
+    if (this._villagerCount === 0) return
 
     const reported = this._reported
     reported.clear()
     const crowd = game.crowd
     if (crowd) {
-      const alertRangeSq = 24 * 24
+      const alertRangeSq = VILLAGER_DEFENSE_RADIUS_SQ
       for (let ci = 0; ci < crowd.length; ci++) {
         const c = crowd[ci]
-        if (!c.alive) continue
-        const p = c.root.position
+        if (!c || c.alive === false) continue
+        const p = c.root?.position
+        if (!p) continue
         if (hasPlayer) {
           const cdx = p.x - pPos.x
           const cdz = p.z - pPos.z
           if (cdx * cdx + cdz * cdz > VILLAGE_SCAN_RADIUS_SQ) continue
         }
+        const py = p.y || 0
         let nearest = null
         let best = alertRangeSq
         for (let ti = 0; ti < threats.length; ti++) {
           const m = threats[ti]
           if (!this._live(m)) continue
           const q = m.root.position
-          if (Math.abs(p.y - q.y) > 5) continue
-          const d = p.distanceToSquared(q)
-          if (d < best) {
+          const dy = py - (q.y || 0)
+          if (dy > 5 || dy < -5) continue
+          const dx = p.x - q.x
+          const dz = p.z - q.z
+          const d = dx * dx + dz * dz
+          if (d <= best || m.target === c) {
             nearest = m
             best = d
           }
@@ -523,13 +621,6 @@ export class ArmyPatrolSystem {
         c.fleeTime = 1.6
         c.dangerPoint ??= new THREE.Vector3()
         c.dangerPoint.copy(nearest.root.position)
-      }
-    }
-
-    for (let i = 0; i < this.soldiers.length; i++) {
-      const s = this.soldiers[i]
-      if (s.alarmTarget && (!threats.includes(s.alarmTarget) || !this._live(s.alarmTarget))) {
-        s.alarmTarget = null
       }
     }
 
@@ -580,13 +671,38 @@ export class ArmyPatrolSystem {
     const playerInside = hasPlayer && this._isPlayerInInterior(game, pPos)
 
     const monsters = game ? this.refreshThreats(game) : []
+    const hasMonsters = !!(monsters && monsters.length > 0 && !playerInside)
+    let hasDefenseThreat = false
+    let hasDisengageThreat = false
+    if (hasMonsters) {
+      const vCount = this._refreshVillagerCache(game)
+      if (vCount > 0) {
+        for (let i = 0; i < monsters.length; i++) {
+          const m = monsters[i]
+          if (!this._live(m)) continue
+          if (this._isMonsterThreateningVillager(m, VILLAGER_DEFENSE_RADIUS_SQ)) {
+            hasDefenseThreat = true
+            hasDisengageThreat = true
+            break
+          }
+          if (!hasDisengageThreat && this._isMonsterThreateningVillager(m, VILLAGER_DISENGAGE_RADIUS_SQ)) {
+            hasDisengageThreat = true
+          }
+        }
+      }
+    } else {
+      this._villagerCount = 0
+      this._villagerSet.clear()
+    }
+    this._anyDefenseThreat = hasDefenseThreat
+    this._anyDisengageThreat = hasDisengageThreat
+
     if (game) this.defendCastle(game, step)
     this.alarmDelay -= step
     if (game && this.alarmDelay <= 0) {
       this.alarmDelay = 0.25
-      this._scanVillage(game)
+      this._scanVillage(game, true)
     }
-    const hasMonsters = !!(monsters && monsters.length > 0 && !playerInside)
     const visRadiusSq = this.isMobile ? VISIBLE_RADIUS_MOBILE_SQ : VISIBLE_RADIUS_DESKTOP_SQ
 
     const total = this.soldiers.length
@@ -681,23 +797,26 @@ export class ArmyPatrolSystem {
         s.root.scale.setScalar(1.0)
       }
 
-      // 1) PRIORITY: Monsters vs Soldiers (28m aggro, only inside ACTIVE_COMBAT_RADIUS of player)
+      // 1) PRIORITY: Defend living villagers under attack (14m engage / 20m disengage, inside ACTIVE_COMBAT_RADIUS)
       let target = null
-      if (inCombatRadius) {
+      if (inCombatRadius && hasDisengageThreat) {
         target = s.alarmTarget
         if (
           target &&
           (!monsters.includes(target) ||
             (s.alarmTime -= step) <= 0 ||
-            target.alive === false ||
-            target.hp <= 0 ||
-            !target.root.visible)
+            !this._live(target) ||
+            !this._isMonsterThreateningVillager(target, VILLAGER_DISENGAGE_RADIUS_SQ))
         ) {
           target = s.alarmTarget = null
         }
-        if (!target && hasMonsters) {
-          target = monsters.includes(s.targetMonster) ? s.targetMonster : null
-          if (this._live(target)) {
+        if (!target) {
+          target = s.targetMonster && monsters.includes(s.targetMonster) ? s.targetMonster : null
+          if (
+            target &&
+            this._live(target) &&
+            this._isMonsterThreateningVillager(target, VILLAGER_DISENGAGE_RADIUS_SQ)
+          ) {
             const mp = target.root.position
             const dx = mp.x - s.x
             const dz = mp.z - s.z
@@ -705,11 +824,20 @@ export class ArmyPatrolSystem {
           } else {
             target = null
           }
-          if (!target) target = this._findClosestMonster(s, monsters)
+          if (!target && hasDefenseThreat) {
+            target = this._findClosestMonster(s, monsters)
+          }
         }
-        // A call for help must not pull a defender past a monster already in reach.
-        const immediate = hasMonsters && this.nearest(s, s.attackRange + 0.35)
-        if (immediate) target = immediate
+        // A call for help must not pull a defender past a threatening monster already in reach.
+        if (hasDefenseThreat) {
+          const immediate = this.nearestThreatening(
+            s,
+            s.attackRange + 0.35,
+            4,
+            VILLAGER_DEFENSE_RADIUS_SQ,
+          )
+          if (immediate) target = immediate
+        }
       } else {
         s.alarmTarget = null
       }
@@ -843,6 +971,11 @@ export class ArmyPatrolSystem {
     }
     this.beams.length=0
     this.threats.length=0
+    this._villagerPos.length = 0
+    this._villagerCount = 0
+    this._villagerSet.clear()
+    this._anyDefenseThreat = false
+    this._anyDisengageThreat = false
     for (let i = 0; i < this.soldiers.length; i++) {
       const s = this.soldiers[i]
       if (s.rig?.dispose) s.rig.dispose()

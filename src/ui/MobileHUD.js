@@ -67,8 +67,8 @@ const CSS = `
 .mh .weapon.open{background:rgba(233,185,73,.38);border-color:var(--st)}
 .mh .wheel{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--b) + 6px);
   max-width:calc(100vw - 260px);min-width:196px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;
-  padding:6px;border-radius:16px;background:rgba(10,14,20,.82);border:1px solid var(--line);
-  box-shadow:0 8px 24px rgba(0,0,0,.45);backdrop-filter:blur(6px);pointer-events:auto;touch-action:none;z-index:3}
+  padding:6px;border-radius:16px;background:rgba(10,14,20,.92);border:1px solid var(--line);
+  box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:auto;touch-action:none;z-index:3}
 .mh .wheel button{min-width:calc(62px*var(--u));height:44px;padding:0 8px;border-radius:11px;font-size:10px;line-height:1.1;
   background:rgba(20,26,34,.92);display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
 .mh .wheel button small{font-size:9px;opacity:.65;font-weight:700}

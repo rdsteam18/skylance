@@ -37,11 +37,12 @@ function avgHexColor(obj, fallback = 0x8b867a) {
  *  - Uses render-scope `restoreFrame()` so other visibility systems stay clean.
  */
 export class LODSystem {
-  constructor(scene, { switchDist = 52, enabled = true } = {}) {
+  constructor(scene, { switchDist = 52, enabled = true, updateEvery = 3 } = {}) {
     this.scene = scene
     this.switchDist = switchDist
     this.switchDistSq = switchDist * switchDist
     this.enabled = enabled
+    this.updateEvery = Math.max(1, Math.floor(updateEvery))
     this.entries = [] // { high, low, highTris, lowTris, x, y, z, radius, active }
     this.proxyGroup = new T.Group()
     this.proxyGroup.name = 'LODProxies'
@@ -53,6 +54,15 @@ export class LODSystem {
     this._tmpSize = new T.Vector3()
     this._tmpCenter = new T.Vector3()
     this._swapped = []
+    this._cachedSwapped = []
+    this._cacheValid = false
+    this._frameIndex = 0
+    this._lastCamX = 1e9
+    this._lastCamY = 1e9
+    this._lastCamZ = 1e9
+    this._cachedHighCount = 0
+    this._cachedTrisBefore = 0
+    this._cachedTrisAfter = 0
 
     this._stats = {
       enabled: this.enabled,
@@ -105,6 +115,7 @@ export class LODSystem {
       tag,
     }
     this.entries.push(entry)
+    this._cacheValid = false
     return entry
   }
 
@@ -139,12 +150,14 @@ export class LODSystem {
   update(camera, game = null) {
     this._swapped.length = 0
     const n = this.entries.length
-    let trisBefore = 0
-    let trisAfter = 0
-    let usingLow = 0
-    let usingHigh = 0
 
     if (!this.enabled || !camera || game?.inInterior === true) {
+      this._cacheValid = false
+      this._cachedSwapped.length = 0
+      this._frameIndex = 0
+      let trisBefore = 0
+      let trisAfter = 0
+      let usingHigh = 0
       for (let i = 0; i < n; i++) {
         const e = this.entries[i]
         e.low.visible = false
@@ -168,6 +181,55 @@ export class LODSystem {
     const camX = camera.position.x
     const camY = camera.position.y
     const camZ = camera.position.z
+
+    const dcx = camX - this._lastCamX
+    const dcy = camY - this._lastCamY
+    const dcz = camZ - this._lastCamZ
+    const camMovedFar = dcx * dcx + dcy * dcy + dcz * dcz > 3.5 * 3.5
+    const needFull = !this._cacheValid || camMovedFar || this._frameIndex % this.updateEvery === 0
+    this._frameIndex++
+
+    if (!needFull) {
+      // Skipped frame: re-apply cached swapped low-poly entries in O(swapped) (~0.01ms)
+      let usingLow = 0
+      let trisBefore = this._cachedTrisBefore
+      let trisAfter = this._cachedTrisAfter
+      const cached = this._cachedSwapped
+      for (let i = 0; i < cached.length; i++) {
+        const e = cached[i]
+        if (!e.high || !e.high.visible) {
+          if (e.low) e.low.visible = false
+          trisBefore -= e.highTris
+          trisAfter -= e.lowTris
+          continue
+        }
+        e.high.visible = false
+        e.low.visible = true
+        this._swapped.push(e)
+        usingLow++
+      }
+      if (trisBefore < 0) trisBefore = 0
+      if (trisAfter < 0) trisAfter = 0
+      const saved = Math.max(0, trisBefore - trisAfter)
+      this._stats.enabled = true
+      this._stats.entries = n
+      this._stats.usingLow = usingLow
+      this._stats.usingHigh = this._cachedHighCount
+      this._stats.trianglesBefore = trisBefore
+      this._stats.trianglesAfter = trisAfter
+      this._stats.trianglesSaved = saved
+      this._stats.savedPercent = trisBefore > 0 ? Math.round((saved / trisBefore) * 100) : 0
+      return this._stats
+    }
+
+    let trisBefore = 0
+    let trisAfter = 0
+    let usingLow = 0
+    let usingHigh = 0
+    this._cachedSwapped.length = 0
+    this._lastCamX = camX
+    this._lastCamY = camY
+    this._lastCamZ = camZ
 
     for (let i = 0; i < n; i++) {
       const e = this.entries[i]
@@ -194,6 +256,7 @@ export class LODSystem {
           e.low.position.set(tx, ty, tz)
         }
         this._swapped.push(e)
+        this._cachedSwapped.push(e)
         e.high.visible = false
         e.low.visible = true
         trisAfter += e.lowTris
@@ -204,6 +267,11 @@ export class LODSystem {
         usingHigh++
       }
     }
+
+    this._cachedHighCount = usingHigh
+    this._cachedTrisBefore = trisBefore
+    this._cachedTrisAfter = trisAfter
+    this._cacheValid = true
 
     const saved = Math.max(0, trisBefore - trisAfter)
     this._stats.enabled = true
@@ -229,7 +297,12 @@ export class LODSystem {
   setEnabled(on) {
     this.enabled = !!on
     this._stats.enabled = this.enabled
-    if (!this.enabled) this.restoreFrame()
+    if (!this.enabled) {
+      this._cacheValid = false
+      this._cachedSwapped.length = 0
+      this._frameIndex = 0
+      this.restoreFrame()
+    }
   }
 
   getStats() {
@@ -237,6 +310,9 @@ export class LODSystem {
   }
 
   dispose() {
+    this._cacheValid = false
+    this._cachedSwapped.length = 0
+    this._frameIndex = 0
     this.restoreFrame()
     for (let i = 0; i < this.entries.length; i++) {
       this.entries[i].low.material?.dispose?.()

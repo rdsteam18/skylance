@@ -52,10 +52,33 @@ export function createHunterAdapter(scene, { envMap = null, qualityTier = 'mediu
   scene.add(root)
   const shadow = disc(root, 0.91)
 
+  // Small fixed zero-GC cache for floorAt(x, z) so groundHeight + sampleGroundNormal +
+  // animRig.updateFootIKAndSlope share exact terrain lookups without duplicate calls.
+  const _gCap = 8
+  const _gCacheX = new Float64Array(_gCap)
+  const _gCacheZ = new Float64Array(_gCap)
+  const _gCacheY = new Float64Array(_gCap)
+  let _gCacheLen = 0
+  const _cachedFloorAt = (x, z) => {
+    for (let i = 0; i < _gCacheLen; i++) {
+      const dx = x - _gCacheX[i]
+      const dz = z - _gCacheZ[i]
+      if (dx * dx + dz * dz < 1e-6) return _gCacheY[i]
+    }
+    const y = floorAt(x, z)
+    if (_gCacheLen < _gCap) {
+      _gCacheX[_gCacheLen] = x
+      _gCacheZ[_gCacheLen] = z
+      _gCacheY[_gCacheLen] = y
+      _gCacheLen++
+    }
+    return y
+  }
+
   const hunter = new HeroCharacter({
     envMap,
     qualityTier,
-    getGroundHeight: (x, z) => floorAt(x, z),
+    getGroundHeight: _cachedFloorAt,
   })
   // Align HeroCharacter (+Z forward) with Skylance heading (-Z forward)
   // and match hero height (~2.17m) to Skylance's doors, mounts, and NPCs.
@@ -101,12 +124,16 @@ export function createHunterAdapter(scene, { envMap = null, qualityTier = 'mediu
   const _right = new T.Vector3()
   const _headTarget = new T.Vector3()
   const _hasLookTarget = { value: false }
-  const _groundFn = (x, z) => floorAt(x, z)
+  const _groundFn = _cachedFloorAt
   const _j = hunter.joints || {}
   const _leftLeg = { hip: _j.thighL, knee: _j.shinL, ankle: _j.footL, foot: _j.footL, soleOffset: 0.09 }
   const _rightLeg = { hip: _j.thighR, knee: _j.shinR, ankle: _j.footR, foot: _j.footR, soleOffset: 0.09 }
 
   let lastEmote = ''
+  let _lastRootX = NaN
+  let _lastRootY = NaN
+  let _lastRootZ = NaN
+  let _groundSettled = false
 
   return {
     root,
@@ -180,15 +207,30 @@ export function createHunterAdapter(scene, { envMap = null, qualityTier = 'mediu
       state.lookPitch = 0
       state.windVec.set(1.2 * wind, 0.1, 0.45 * wind)
 
+      const rx = root.position.x
+      const ry = root.position.y
+      const rz = root.position.z
+      const moved = Number.isFinite(_lastRootX)
+        ? Math.hypot(rx - _lastRootX, ry - _lastRootY, rz - _lastRootZ)
+        : Infinity
+      const isStationary = spd < 0.08 && !a.air && moved < 0.02
+      const canGround = !seated && !a.swimming
+      const needGroundSample = canGround && (!isStationary || !_groundSettled)
+
       // Populate live terrain heights & slope normals under each foot
-      if (!seated && !a.swimming && _j.footL && _j.footR) {
-        _j.footL.getWorldPosition(_footPosL)
-        _j.footR.getWorldPosition(_footPosR)
-        state.groundHeightL = floorAt(_footPosL.x, _footPosL.z)
-        state.groundHeightR = floorAt(_footPosR.x, _footPosR.z)
-        animRig.sampleGroundNormal(_footPosL.x, _footPosL.z, _groundFn, state.groundNormalL)
-        animRig.sampleGroundNormal(_footPosR.x, _footPosR.z, _groundFn, state.groundNormalR)
+      if (canGround && _j.footL && _j.footR) {
+        if (needGroundSample) {
+          _gCacheLen = 0
+          _j.footL.getWorldPosition(_footPosL)
+          _j.footR.getWorldPosition(_footPosR)
+          state.groundHeightL = _cachedFloorAt(_footPosL.x, _footPosL.z)
+          state.groundHeightR = _cachedFloorAt(_footPosR.x, _footPosR.z)
+          animRig.sampleGroundNormal(_footPosL.x, _footPosL.z, _groundFn, state.groundNormalL)
+          animRig.sampleGroundNormal(_footPosR.x, _footPosR.z, _groundFn, state.groundNormalR)
+        }
       } else {
+        _gCacheLen = 0
+        _groundSettled = false
         state.groundHeightL = undefined
         state.groundHeightR = undefined
         state.groundNormalL.set(0, 1, 0)
@@ -215,12 +257,12 @@ export function createHunterAdapter(scene, { envMap = null, qualityTier = 'mediu
       hunter.group.rotation.x += (targetPitch - hunter.group.rotation.x) * Math.min(1, dt * 7)
       hunter.update(dt, state)
 
-      // Apply all 5 explicit animation rig techniques on top of base pose
+      // Apply animation rig techniques on top of base pose
       hunter.group.getWorldDirection(_fwd)
       _right.crossVectors(_up, _fwd).normalize()
       if (hunter._scarfAnchor) hunter._scarfAnchor.getWorldPosition(_anchorPos)
       else _anchorPos.copy(root.position).setY(root.position.y + 1.65)
-      if (!seated) {
+      if (needGroundSample) {
         animRig.updateFootIKAndSlope({
           leftLeg: _leftLeg,
           rightLeg: _rightLeg,
@@ -230,7 +272,14 @@ export function createHunterAdapter(scene, { envMap = null, qualityTier = 'mediu
           isAirborne: !!a.air,
           isSwimming: !!a.swimming,
         })
+        _groundSettled = isStationary
+      } else if (!canGround) {
+        _groundSettled = false
       }
+      _lastRootX = rx
+      _lastRootY = ry
+      _lastRootZ = rz
+
       animRig.updateHeadLookAt({
         head: _j.head,
         neck: _j.neck,

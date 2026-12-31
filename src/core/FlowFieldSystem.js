@@ -1,13 +1,13 @@
-const GRID_SIZE = 37 // 37x37 cells centered on the player (odd so player sits in middle cell)
-const CELL_SIZE = 4.0 // 4m per cell -> 148m x 148m shared flow field
+const GRID_SIZE = 21 // 21x21 cells centered on the player (odd so player sits in middle cell)
+const CELL_SIZE = 6.0 // 6m per cell -> 126m x 126m shared flow field
 const INF = 1e9
-const REBUILD_MOVE_SQ = 2.6 * 2.6
-const REBUILD_INTERVAL = 0.28
+const REBUILD_MOVE_SQ = 4.5 * 4.5
+const REBUILD_INTERVAL = 0.65
 
 /**
  * One Shared Flow Field Pathfinding System centered on the player.
  * Instead of running A* separately per enemy, a single BFS/integration pass
- * computes the optimal direction vector to the player for the entire 148m x 148m
+ * computes the optimal direction vector to the player for the entire 126m x 126m
  * neighborhood, avoiding walls, houses, deep water, and the castle moat.
  * Zero per-frame GC allocations.
  */
@@ -217,11 +217,38 @@ export class FlowFieldSystem {
     this._stats.lastMs = Number(ms.toFixed(2))
   }
 
+  _hasActiveEnemies(game) {
+    if (!game) return false
+    const night = game.nightMonsters?.monsters
+    if (night) {
+      for (let i = 0; i < night.length; i++) {
+        const m = night[i]
+        if (m && m.alive !== false && (m.hp === undefined || m.hp > 0)) return true
+      }
+    }
+    const dogs = game.demodogs?.monsters
+    if (dogs) {
+      for (let i = 0; i < dogs.length; i++) {
+        const m = dogs[i]
+        if (m && m.alive !== false && (m.hp === undefined || m.hp > 0)) return true
+      }
+    }
+    const enemies = game.enemies
+    if (enemies) {
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i]
+        if (e && e.alive !== false && (e.hp === undefined || e.hp > 0)) return true
+      }
+    }
+    return false
+  }
+
   /**
-   * Rebuilds only when the player moved > 2.6m or interval elapsed.
+   * Rebuilds only when active enemies exist AND the player moved > 4.5m or interval elapsed.
    */
   update(dt, playerPos, game = null, isWalkable = null) {
     if (!playerPos || !Number.isFinite(playerPos.x) || !Number.isFinite(playerPos.z)) return
+    if (game && !this._hasActiveEnemies(game)) return
     this._timer -= Math.max(0, dt || 0)
     const dx = playerPos.x - this._lastPlayerX
     const dz = playerPos.z - this._lastPlayerZ

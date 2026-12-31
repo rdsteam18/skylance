@@ -90,15 +90,24 @@ export class OcclusionCullingSystem {
     this.safeNearDist = options.safeNearDist ?? SAFE_NEAR_DIST
     this.safeNearDistSq = this.safeNearDist * this.safeNearDist
     this.hideFrames = options.hideFrames ?? HYSTERESIS_HIDE_FRAMES
+    this.updateEvery = Math.max(1, Math.floor(options.updateEvery ?? 2))
 
     this.occluders = [] // Array<{ minX, minY, minZ, maxX, maxY, maxZ, cx, cy, cz, halfW, halfH, halfD, tag }>
-    this.targets = []   // Array<{ obj, radius, height, offsetY, isAlive, checkNear, occlude, occludedStreak, weHid, tag }>
+    this.targets = []   // Array<{ obj, radius, height, offsetY, isAlive, checkNear, occlude, occludedStreak, weHid, cachedReason, tag }>
 
     // Pre-allocated scratch buffers (strictly zero GC per frame)
     this._projScreen = new T.Matrix4()
     this._frustum = new T.Frustum()
     this._sphere = new T.Sphere()
     this._nearOccluders = []
+    this._cachedHidden = []
+    this._cacheValid = false
+    this._frameIndex = 0
+    this._lastCamX = 1e9
+    this._lastCamY = 1e9
+    this._lastCamZ = 1e9
+    this._lastVisible = 0
+    this._lastOccludersCount = 0
     this._samplePts = [
       [0, 0, 0],
       [0, 0, 0],
@@ -237,9 +246,11 @@ export class OcclusionCullingSystem {
       occlude,
       occludedStreak: 0,
       weHid: false,
+      cachedReason: 0,
       tag,
     }
     this.targets.push(entry)
+    this._cacheValid = false
     return entry
   }
 
@@ -320,11 +331,15 @@ export class OcclusionCullingSystem {
   }
 
   _restoreAllWeHid() {
+    this._cachedHidden.length = 0
+    this._cacheValid = false
+    this._frameIndex = 0
     for (let i = 0; i < this.targets.length; i++) {
       const t = this.targets[i]
       if (t.weHid) {
         t.weHid = false
         t.occludedStreak = 0
+        t.cachedReason = 0
         if (!t.isAlive || t.isAlive()) t.obj.visible = true
       }
     }
@@ -332,8 +347,9 @@ export class OcclusionCullingSystem {
 
   /**
    * Restores only the targets hidden during the current render pass WITHOUT
-   * clearing `occludedStreak`, so AI/cullers/InteriorZoneManager see clean
-   * visibility between frames while anti-flicker hysteresis stays intact.
+   * clearing `occludedStreak` or the frame-throttled hidden cache, so
+   * AI/cullers/InteriorZoneManager see clean visibility between frames while
+   * anti-flicker hysteresis and skipped-frame caching stay intact.
    */
   restoreFrame() {
     for (let i = 0; i < this.targets.length; i++) {
@@ -350,6 +366,9 @@ export class OcclusionCullingSystem {
     if (this.enabled === next) return
     this.enabled = next
     this._stats.enabled = next
+    this._cachedHidden.length = 0
+    this._cacheValid = false
+    this._frameIndex = 0
     if (!next) this._restoreAllWeHid()
   }
 
@@ -407,7 +426,13 @@ export class OcclusionCullingSystem {
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
     const total = this.targets.length
     if (!this.enabled || !camera || game?.inInterior === true) {
-      if (game?.inInterior !== true) this._restoreAllWeHid()
+      if (game?.inInterior !== true) {
+        this._restoreAllWeHid()
+      } else {
+        this._cachedHidden.length = 0
+        this._cacheValid = false
+        this._frameIndex = 0
+      }
       this._stats.total = total
       this._stats.visible = 0
       this._stats.frustumCulled = 0
@@ -417,13 +442,60 @@ export class OcclusionCullingSystem {
       return this._stats
     }
 
-    camera.updateMatrixWorld()
-    this._projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    this._frustum.setFromProjectionMatrix(this._projScreen)
-
     const camX = camera.position.x
     const camY = camera.position.y
     const camZ = camera.position.z
+    const dcx = camX - this._lastCamX
+    const dcy = camY - this._lastCamY
+    const dcz = camZ - this._lastCamZ
+    const camJumped = dcx * dcx + dcy * dcy + dcz * dcz > 25.0
+    const needFull = !this._cacheValid || camJumped || this._frameIndex % this.updateEvery === 0
+    this._frameIndex++
+
+    if (!needFull) {
+      // Skipped frame: re-hide already-verified hidden entries in O(hidden) (~0.02ms)
+      let frustumCulled = 0
+      let wallOccluded = 0
+      const cached = this._cachedHidden
+      for (let i = 0; i < cached.length; i++) {
+        const t = cached[i]
+        const obj = t.obj
+        if (!obj) continue
+        if (t.isAlive && !t.isAlive()) {
+          t.weHid = false
+          t.occludedStreak = 0
+          continue
+        }
+        if (!obj.visible && !t.weHid) {
+          t.occludedStreak = 0
+          continue
+        }
+        if (obj.visible) {
+          obj.visible = false
+          t.weHid = true
+        }
+        if (t.cachedReason === 1) frustumCulled++
+        else wallOccluded++
+      }
+      const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0
+      this._stats.enabled = true
+      this._stats.total = total
+      this._stats.visible = this._lastVisible
+      this._stats.frustumCulled = frustumCulled
+      this._stats.wallOccluded = wallOccluded
+      this._stats.occluders = this._lastOccludersCount
+      this._stats.ms = Number(ms.toFixed(2))
+      return this._stats
+    }
+
+    this._lastCamX = camX
+    this._lastCamY = camY
+    this._lastCamZ = camZ
+    this._cachedHidden.length = 0
+
+    camera.updateMatrixWorld()
+    this._projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    this._frustum.setFromProjectionMatrix(this._projScreen)
 
     // Pre-collect nearby occluders excluding any box containing the camera itself
     const nearOcc = this._nearOccluders
@@ -453,10 +525,12 @@ export class OcclusionCullingSystem {
       if (t.isAlive && !t.isAlive()) {
         t.weHid = false
         t.occludedStreak = 0
+        t.cachedReason = 0
         continue
       }
       if (!obj.visible && !t.weHid) {
         t.occludedStreak = 0
+        t.cachedReason = 0
         continue
       }
 
@@ -476,6 +550,7 @@ export class OcclusionCullingSystem {
           t.weHid = false
         }
         t.occludedStreak = 0
+        t.cachedReason = 0
         visible++
         continue
       }
@@ -500,14 +575,18 @@ export class OcclusionCullingSystem {
             obj.visible = false
             t.weHid = true
           }
+          t.cachedReason = hiddenReason
+          this._cachedHidden.push(t)
           if (hiddenReason === 1) frustumCulled++
           else wallOccluded++
         } else {
+          t.cachedReason = 0
           visible++
         }
       } else {
         // Instant reveal when entering view/clearing occluder
         t.occludedStreak = 0
+        t.cachedReason = 0
         if (t.weHid) {
           obj.visible = true
           t.weHid = false
@@ -515,6 +594,10 @@ export class OcclusionCullingSystem {
         visible++
       }
     }
+
+    this._lastVisible = visible
+    this._lastOccludersCount = nearOcc.length
+    this._cacheValid = true
 
     const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0
     this._stats.enabled = true

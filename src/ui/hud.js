@@ -101,6 +101,7 @@ export function hud(game, quality, debug) {
       showBtn = $('dialogShow')
     if (dlg) {
       dlg.classList.toggle('minimized', dialogHidden)
+      dlg.hidden = dialogHidden
       dlg.setAttribute('aria-hidden', String(dialogHidden))
     }
     if (showBtn) {
@@ -120,6 +121,7 @@ export function hud(game, quality, debug) {
   const bindTap = (el, handler) => {
     if (!el) return
     let lastAt = 0
+    let armed = false
     const run = (ev) => {
       if (ev?.type === 'pointerup' && ev.pointerType === 'mouse' && ev.button !== 0) return
       const t = performance.now()
@@ -127,12 +129,26 @@ export function hud(game, quality, debug) {
       lastAt = t
       handler(ev)
     }
-    el.addEventListener('pointerup', (e) => {
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      e.preventDefault()
       e.stopPropagation()
+      armed = true
+    })
+    el.addEventListener('pointercancel', () => {
+      armed = false
+    })
+    el.addEventListener('pointerup', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      if (!armed) return
+      armed = false
       run(e)
     })
     el.addEventListener('click', (e) => {
+      e.preventDefault()
       e.stopPropagation()
+      armed = false
       run(e)
     })
   }
@@ -249,6 +265,7 @@ export function hud(game, quality, debug) {
     const { panel, view, a, foe, cam } = game
     const change = lastPanel !== panel || lastView !== view
     $('ui').classList.toggle('clean', !!game.clean)
+    document.body.classList.toggle('panel-open', !!panel)
     $('hud').hidden = !!panel || view === 'photo'
     $('modal').hidden = !panel
     $('photo').hidden = view !== 'photo' || !!panel

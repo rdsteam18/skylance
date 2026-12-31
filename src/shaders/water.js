@@ -5,14 +5,16 @@ import { clock, sunDir } from './surfaces.js'
 import { PingPongRippleBuffer } from '../core/pool.js'
 import { createTSLWaterMaterial } from './tsl.js'
 
-export function ocean(scene) {
+export function ocean(scene, { isMobile = false } = {}) {
   const ripples = new PingPongRippleBuffer(64)
   const rt = tslMode ? null : new T.WebGLRenderTarget(512, 320, { type: T.HalfFloatType })
   const mirror = new T.PerspectiveCamera(),
     proj = new T.Matrix4(),
     wake = V(),
     _tmpDir = V()
-  const g = new T.PlaneGeometry(580, 880, 220, 260).rotateX(-Math.PI / 2)
+  const segX = isMobile ? 64 : 120
+  const segZ = isMobile ? 76 : 140
+  const g = new T.PlaneGeometry(580, 880, segX, segZ).rotateX(-Math.PI / 2)
   const p = g.attributes.position,
     depth = []
   for (let i = 0; i < p.count; i++)
@@ -115,10 +117,12 @@ export function ocean(scene) {
   plane.castShadow = plane.receiveShadow = false
   let rippleTick = 0
   let planarReflectEnabled = false
+  const rippleStride = isMobile ? 4 : 3
   const updateWater = (renderer, cam, pos, quality) => {
     wake.copy(pos)
     rippleTick++
-    if (rippleTick % 2 === 0) {
+    const nearWater = !(pos.y > 0.4 && pos.x < 45)
+    if (nearWater && rippleTick % rippleStride === 0) {
       if (pos.y < -0.2 || pos.x > 60) {
         const u = ((pos.x * 0.015 + 0.5) % 1 + 1) % 1
         const v = ((pos.z * 0.015 + 0.5) % 1 + 1) % 1
