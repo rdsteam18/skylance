@@ -5,6 +5,7 @@ import { box, cyl, ball, group, PI, V, clamp, damp } from '../core/kit.js'
 import { floorAt } from '../world/terrain.js'
 import { BOSS_ARENAS } from '../world/WorldExpansion.js'
 import { disposeObject } from '../stability/dispose.mjs'
+import { EnemyPool } from '../core/EnemyPool.js'
 
 const WATER_LEVEL = -1.65
 const DEEP_WATER_Y = -1.85
@@ -61,6 +62,26 @@ export class NightMonsterSystem {
     // Shared telegraph ring geometry (retained during individual monster disposal)
     this.telegraphGeo = new T.RingGeometry(0.9, 1.35, 24)
     this.telegraphGeo.rotateX(-PI * 0.5)
+    this._flowDir = { x: 0, z: 0 }
+    this._sep = { x: 0, z: 0 }
+    this.pool = new EnemyPool({
+      wolf: (k) => this._createPooled(k),
+      golem: (k) => this._createPooled(k),
+      skeleton: (k) => this._createPooled(k),
+    })
+  }
+
+  /** Pre-allocates enemy rigs behind the loading screen so combat spawns reuse memory. */
+  prewarmPool(counts = { wolf: 4, golem: 2, skeleton: 3 }) {
+    return this.pool.prewarm(counts)
+  }
+
+  getPoolStats() {
+    return this.pool.getStats()
+  }
+
+  getPooledObjects() {
+    return this.pool.getAllPooledObjects()
   }
 
   _findDrySpawn(x, z, game) {
@@ -112,14 +133,10 @@ export class NightMonsterSystem {
     }
   }
 
-  _spawn(kind, x, z, game = null) {
-    const safe = this._findDrySpawn(x, z, game)
-    if (!safe) return null
-    const sx = safe.x
-    const sz = safe.z
+  _createPooled(kind) {
     const isWolf = kind === 'wolf'
-    const y = monsterGroundY(sx, sz)
-    const root = group(this.scene, sx, y, sz)
+    const root = group(this.scene, 0, -999, 0)
+    root.visible = false
 
     const telegraphMat = new T.MeshBasicMaterial({
       color: isWolf ? 0xff2c38 : 0xffa624,
@@ -136,33 +153,60 @@ export class NightMonsterSystem {
     let accentMat
     let legs = []
     let skeleton, beast
-    if(kind==='skeleton'){
-      skeleton=buildRevenant(root)
-      accentMat=skeleton.eyes
-    }else{
-      beast=buildNightBeast(root,isWolf,this.textureBeast)
-      legs=beast.legs
-      accentMat=beast.accentMat
+    if (kind === 'skeleton') {
+      skeleton = buildRevenant(root)
+      accentMat = skeleton.eyes
+    } else {
+      beast = buildNightBeast(root, isWolf, this.textureBeast)
+      legs = beast.legs
+      accentMat = beast.accentMat
     }
 
-    const m = {
-      kind, skeleton, beast,
+    return {
+      kind,
+      skeleton,
+      beast,
       root,
       legs,
       telegraph,
       telegraphMat,
       accentMat,
-      baseAccent: skeleton?0x20ffed:isWolf ? 0xff2c38 : 0xffa624,
-      hp: skeleton?72:isWolf ? 50 : 120,
-      maxHp: skeleton?72:isWolf ? 50 : 120,
+      baseAccent: skeleton ? 0x20ffed : isWolf ? 0xff2c38 : 0xffa624,
+      hp: skeleton ? 72 : isWolf ? 50 : 120,
+      maxHp: skeleton ? 72 : isWolf ? 50 : 120,
       state: 'chase', // chase | wind | recover
       stateTimer: 0,
       attackCd: 0.6,
       hitFlash: 0,
       knock: V(),
-      alive: true,
+      alive: false,
+      parried: false,
     }
+  }
+
+  _spawn(kind, x, z, game = null) {
+    const safe = this._findDrySpawn(x, z, game)
+    if (!safe) return null
+    const sx = safe.x
+    const sz = safe.z
+    const y = monsterGroundY(sx, sz)
+    const m = this.pool.acquire(kind, (entry) => {
+      entry.root.position.set(sx, y, sz)
+      entry.root.rotation.set(0, 0, 0)
+      entry.hp = entry.maxHp
+      entry.state = 'chase'
+      entry.stateTimer = 0
+      entry.attackCd = 0.6
+      entry.hitFlash = 0
+      entry.parried = false
+      entry.knock.set(0, 0, 0)
+      entry.telegraphMat.opacity = 0
+      entry.accentMat.emissive.setHex(entry.baseAccent)
+      entry.accentMat.emissiveIntensity = kind === 'wolf' ? 3.4 : 3.0
+    })
+    if (!m) return null
     this.monsters.push(m)
+    game?.sound?.playEnemy?.('alert', m.root.position)
     return m
   }
 
@@ -187,11 +231,11 @@ export class NightMonsterSystem {
     if (!game?.pos) return
     const step = clamp(dt || 0, 0, 0.1)
 
-    // At sunrise, dissolve surviving night monsters into golden embers
+    // At sunrise, dissolve surviving night monsters into golden embers & return to pool
     if (!isNight && this.monsters.length > 0) {
       for (const m of this.monsters) {
         game.vfx?.emitSparks?.(m.root.position, 10, 0xffd15c)
-        disposeObject(m.root, { retain: [this.telegraphGeo,...(this.sharedMaps||[])] })
+        this.pool.release(m)
       }
       this.monsters.length = 0
       return
@@ -227,7 +271,7 @@ export class NightMonsterSystem {
     for (let i = this.monsters.length - 1; i >= 0; i--) {
       const m = this.monsters[i]
       if (!m || !m.alive) {
-        if (m?.root) disposeObject(m.root, { retain: [this.telegraphGeo, ...(this.sharedMaps || [])] })
+        if (m) this.pool.release(m)
         this.monsters.splice(i, 1)
         continue
       }
@@ -309,7 +353,22 @@ export class NightMonsterSystem {
           const spd = isWolf ? 5.6 : 2.9
           const beforeX = p.x
           const beforeZ = p.z
-          this._moveWithConstraints(p, dx * spd * step, dz * spd * step, game)
+          let moveDirX = dx
+          let moveDirZ = dz
+          if (game?.flowField?.sample?.(p.x, p.z, this._flowDir)) {
+            moveDirX = this._flowDir.x
+            moveDirZ = this._flowDir.z
+          }
+          if (game?.enemyGrid?.computeSeparation?.(m, p.x, p.z, 3.6, this._sep)) {
+            moveDirX += this._sep.x * 0.55
+            moveDirZ += this._sep.z * 0.55
+            const mLen = Math.hypot(moveDirX, moveDirZ)
+            if (mLen > 1e-4) {
+              moveDirX /= mLen
+              moveDirZ /= mLen
+            }
+          }
+          this._moveWithConstraints(p, moveDirX * spd * step, moveDirZ * spd * step, game)
           const moved = Math.hypot(p.x - beforeX, p.z - beforeZ) > 0.004
           if (moved) {
             const stride = isWolf ? 11 : 5
@@ -413,10 +472,12 @@ export class NightMonsterSystem {
       m.hitFlash = 0.14
       m.knock.set(dx * knockback, 0, dz * knockback)
       game.vfx?.emitImpactBurst?.(p, { x: dx, z: dz }, 12)
-      game.sound?.play?.('hit')
+      if (game.sound?.playEnemy) game.sound.playEnemy('hit', p)
+      else game.sound?.play?.('hit')
       game.dmgPopup?.(p, String(Math.round(dmg)), 'hit')
       if (m.hp <= 0) {
         m.alive = false
+        game.sound?.playEnemy?.('death', p)
         game.shards = (game.shards || 0) + (m.kind === 'wolf' ? 3 : 6)
         if (game.loot) game.loot.foodCount += 1
         if (game.parts) {
@@ -443,6 +504,9 @@ export class NightMonsterSystem {
       if (m?.root) disposeObject(m.root, { retain: [this.telegraphGeo,...(this.sharedMaps||[])] })
     }
     this.monsters.length = 0
+    this.pool?.dispose?.((m) => {
+      if (m?.root) disposeObject(m.root, { retain: [this.telegraphGeo, ...(this.sharedMaps || [])] })
+    })
     this.telegraphGeo?.dispose?.()
   }
 }

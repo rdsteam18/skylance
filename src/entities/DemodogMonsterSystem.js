@@ -31,6 +31,8 @@ export class DemodogMonsterSystem {
   constructor(scene, game = null) {
     this.scene = scene
     this.game = game
+    this._flowDir = { x: 0, z: 0 }
+    this._sep = { x: 0, z: 0 }
     this._loadPack()
   }
 
@@ -202,8 +204,23 @@ export class DemodogMonsterSystem {
       if (d < CHASE_RADIUS) {
         if (d > 2.4) {
           const spd = 6.0
-          p.x += (dx / d) * spd * dt
-          p.z += (dz / d) * spd * dt
+          let mx = dx / d
+          let mz = dz / d
+          if (game.flowField?.sample?.(p.x, p.z, this._flowDir)) {
+            mx = this._flowDir.x
+            mz = this._flowDir.z
+          }
+          if (game.enemyGrid?.computeSeparation?.(m, p.x, p.z, 3.4, this._sep)) {
+            mx += this._sep.x * 0.6
+            mz += this._sep.z * 0.6
+            const ml = Math.hypot(mx, mz)
+            if (ml > 1e-4) {
+              mx /= ml
+              mz /= ml
+            }
+          }
+          p.x += mx * spd * dt
+          p.z += mz * spd * dt
           p.y = floorAt(p.x, p.z) + Math.abs(Math.sin(time * 9 + m.phase)) * 0.14
         } else {
           p.y = floorAt(p.x, p.z)
@@ -215,7 +232,8 @@ export class DemodogMonsterSystem {
               game.dmgPopup?.(pos, 'PARRY!', 'parry')
             } else if (game.a?.dodge <= 0 && !game.settings?.godMode) {
               game.hp = Math.max(0, game.hp - 16)
-              game.sound?.play?.('hit')
+              if (game.sound?.playEnemy) game.sound.playEnemy('hit', p)
+              else game.sound?.play?.('hit')
               game.dmgPopup?.(pos, '-16', 'hurt')
             }
           }

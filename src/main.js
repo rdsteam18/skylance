@@ -13,6 +13,11 @@ import { createRenderer, createStudioEnvironment, precompileScene } from './core
 import { InteriorZoneManager } from './world/InteriorZoneManager.js'
 import { ChunkManager } from './world/ChunkManager.js'
 import { OcclusionCullingSystem } from './world/OcclusionCullingSystem.js'
+import { CrowdVATSystem } from './world/CrowdVATSystem.js'
+import { LODSystem } from './world/LODSystem.js'
+import { EnemySpatialGrid } from './core/EnemySpatialGrid.js'
+import { FlowFieldSystem } from './core/FlowFieldSystem.js'
+import { precompileAllShaders } from './core/ShaderPrecompiler.js'
 import { AssetPreloader } from './core/AssetPreloader.js'
 import { OfficialAssetLoader } from './world/OfficialAssetLoader.js'
 import { detectHardware } from './core/quality.js'
@@ -203,6 +208,15 @@ async function main() {
     setChunkBorders: (on) => game.chunkManager?.setShowBorders?.(on),
     getOcclusionStats: () => game.occlusion?.getStats?.() || null,
     setOcclusionEnabled: (on) => game.occlusion?.setEnabled?.(on),
+    getPerfStats: () => ({
+      vat: game.crowdVAT?.getStats?.() || null,
+      grid: game.enemyGrid?.getStats?.() || null,
+      flow: game.flowField?.getStats?.() || null,
+      lod: game.lodSystem?.getStats?.() || null,
+      pool: game.nightMonsters?.getPoolStats?.() || null,
+      shaders: game.shaderCompileStats || null,
+      voices: game.sound?.getVoiceStats?.() || null,
+    }),
   })
   // Minecraft-style 3-ring dynamic chunk streaming (96m chunks over 2400x2400m world)
   const chunkManager = (game.chunkManager = new ChunkManager(scene, game, {
@@ -326,6 +340,12 @@ async function main() {
   const occlusion = (game.occlusion = new OcclusionCullingSystem())
   occlusion.populateFromWorld(game)
   occlusion.registerWorldTargets(game)
+  const enemyGrid = (game.enemyGrid = new EnemySpatialGrid({ cellSize: 12 }))
+  const flowField = (game.flowField = new FlowFieldSystem({ gridSize: 37, cellSize: 4.0 }))
+  const crowdVAT = (game.crowdVAT = new CrowdVATSystem(scene, { keepRealBones: 10 }))
+  const lodSystem = (game.lodSystem = new LODSystem(scene, { switchDist: game.graphics.isMobile ? 42 : 68 }))
+  lodSystem.registerWorld(game, { isMobile: game.graphics.isMobile })
+  nightMonsters.prewarmPool({ wolf: 4, golem: 2, skeleton: 3 })
   // Full 10-species Wildlife + Survival + 24-slot InventoryUI (anchored cleanly to Village origin)
   const survival = (game.survival = new Survival())
   survival.load(localStorage)
@@ -469,7 +489,15 @@ async function main() {
   game.tick(1 / 60)
   game.cam.update(1, game)
   try {
-    await precompileScene(renderer, scene, camera)
+    enemyGrid.rebuildFromGame(game)
+    flowField.forceRebuild(game.pos, game, (wx, wz) => floorAt(wx, wz) >= -1.85)
+    game.shaderCompileStats = await precompileAllShaders(renderer, scene, camera, {
+      extraObjects: [
+        ...nightMonsters.getPooledObjects(),
+        crowdVAT.instancedMesh,
+        lodSystem.proxyGroup,
+      ],
+    })
   } catch (err) {
     console.warn('Shader pre-compilation skipped:', err?.message || err)
   }
@@ -506,6 +534,9 @@ async function main() {
     let dn = null
     if (!game.paused) {
       // Gameplay-critical 60 Hz updates
+      sound.setListenerPos(camera.position)
+      enemyGrid.rebuildFromGame(game)
+      flowField.update(dt, game.pos, game, (wx, wz) => floorAt(wx, wz) >= -1.85)
       dn = dayNight.update(dt, camera.position, settings, game)
       express.update(dt, sound)
       nightMonsters.update(dt, dn.isNight || missionDirector.eclipseActive, game)
@@ -670,10 +701,14 @@ async function main() {
         renderer.shadowMap.needsUpdate = true
       }
     }
+    lodSystem.update(camera, game)
+    crowdVAT.update(camera, game, game.time)
     occlusion.update(camera, game)
     composite(scene, camera, tier, settings, Math.abs(game.a.speed))
     const calls = renderer.info.render.calls
     occlusion.restoreFrame()
+    crowdVAT.restoreFrame()
+    lodSystem.restoreFrame()
     const snap = governor.sample(now, { paused: game.paused, renderer })
     const extra = snap.frameMs + 'ms · ' + Math.round(snap.triangles / 1000) + 'k tris' + (snap.heapMB ? ' · ' + snap.heapMB + 'MB' : '')
     debug.sample(now, calls, extra)

@@ -102,6 +102,7 @@ export function createDebugDrawer({
   setChunkBorders,
   getOcclusionStats,
   setOcclusionEnabled,
+  getPerfStats,
   parent = document.body,
 }) {
   const host = document.createElement('aside')
@@ -130,7 +131,7 @@ export function createDebugDrawer({
       .chunks { margin: 10px 0 12px; padding: 9px 10px; border-radius: 8px;
         border: 1px solid #46ede444; background: #0c1724; font-size: 12px; }
       .chunks strong { color: #46ede4; display: block; margin-bottom: 4px; }
-      .chunks .cstat, .chunks .ostat { font-family: monospace; color: #e2f5ff; margin-bottom: 6px; }
+      .chunks .cstat, .chunks .ostat, .chunks .pstat { font-family: monospace; color: #e2f5ff; margin-bottom: 6px; white-space: pre-line; font-size: 11px; line-height: 1.45; }
       .chunks input[type=range] { width: 100%; margin: 4px 0; }
       .chunks label { display: block; margin-top: 4px; }
       small { color: #ffc76a; display: block; }
@@ -140,7 +141,7 @@ export function createDebugDrawer({
       <header><strong>Developer tools</strong><button aria-label="Close">×</button></header>
       <output>Measuring FPS and draw calls…</output>
       <div class="chunks" hidden>
-        <strong>Chunk streaming</strong>
+        <strong>Chunk streaming & perf</strong>
         <div class="cstat">Active: — · Queued: —</div>
         <label>Render distance: <b class="cdist">2</b> chunks
           <input type="range" class="crange" min="1" max="5" step="1" value="2">
@@ -148,6 +149,7 @@ export function createDebugDrawer({
         <label><input type="checkbox" class="cborders"> Chunk borders (F3+G)</label>
         <div class="ostat" hidden>Occlusion: —</div>
         <label class="olabel" hidden><input type="checkbox" class="cocc" checked> Occlusion culling</label>
+        <div class="pstat" hidden></div>
       </div>
       Graphics tier
       <div class="tiers"></div>
@@ -169,8 +171,9 @@ export function createDebugDrawer({
   const occStat = root.querySelector('.ostat')
   const occLabel = root.querySelector('.olabel')
   const occToggle = root.querySelector('.cocc')
+  const perfStat = root.querySelector('.pstat')
 
-  if (getChunkStats || setChunkViewDistance || setChunkBorders || getOcclusionStats || setOcclusionEnabled) {
+  if (getChunkStats || setChunkViewDistance || setChunkBorders || getOcclusionStats || setOcclusionEnabled || getPerfStats) {
     chunkBox.hidden = false
     chunkRange.oninput = () => {
       const v = Number(chunkRange.value)
@@ -257,6 +260,21 @@ export function createDebugDrawer({
           ? `Occlusion: ${os.visible}/${os.total} vis (F:${os.frustumCulled} W:${os.wallOccluded} · ${os.ms}ms)`
           : `Occlusion: OFF (${os.total} targets)`
         occToggle.checked = !!os.enabled
+      }
+    }
+    if (getPerfStats) {
+      const ps = getPerfStats()
+      if (ps) {
+        perfStat.hidden = false
+        const lines = []
+        if (ps.vat) lines.push(`VAT: ${ps.vat.realBones} bones + ${ps.vat.vatBatched} batch (${ps.vat.drawCalls}dc · F-cull:${ps.vat.frustumCulled})`)
+        if (ps.grid) lines.push(`Grid: ${ps.grid.entries} actors (${ps.grid.cellSize}m cells)`)
+        if (ps.flow) lines.push(`Flow: ${ps.flow.gridSize}² · ${ps.flow.rebuilds} builds (${ps.flow.lastMs}ms)`)
+        if (ps.lod) lines.push(`LOD tris: ${ps.lod.trianglesBefore} → ${ps.lod.trianglesAfter} (-${ps.lod.savedPercent}% · ${ps.lod.usingLow}/${ps.lod.entries} low)`)
+        if (ps.pool) lines.push(`Pool: ${ps.pool.inUse} used / ${ps.pool.available} free (${ps.pool.reused} reused)`)
+        if (ps.shaders) lines.push(`Shaders: ${ps.shaders.compiledCount}/${ps.shaders.uniqueMaterials} warm (${ps.shaders.ms}ms)`)
+        if (ps.voices) lines.push(`Voices: ${ps.voices.active}/${ps.voices.max} (stolen:${ps.voices.stolen} far:${ps.voices.culledFar})`)
+        perfStat.textContent = lines.join('\n')
       }
     }
   }

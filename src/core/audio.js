@@ -1,4 +1,7 @@
 import { clamp, abs } from './kit.js'
+export const MAX_ENEMY_VOICES = 10
+export const MAX_ENEMY_SOUND_DIST = 52
+
 export class Sound {
   constructor() {
     this.volume = 0.46
@@ -6,6 +9,15 @@ export class Sound {
     this.beat = 0
     this.foot = 0
     this.horn = 0
+    this.enemyVoices = [] // Active { src, filter, env, startedAt, name }
+    this.listenerPos = { x: 0, y: 0, z: 0 }
+    this.voiceStats = {
+      active: 0,
+      max: MAX_ENEMY_VOICES,
+      played: 0,
+      stolen: 0,
+      culledFar: 0,
+    }
   }
   start() {
     if (this.ctx) {
@@ -136,6 +148,120 @@ export class Sound {
       this.tone(1680, 2380, 0.12, 0.035, 'sine')
       this.tone(2120, 1520, 0.14, 0.03, 'sine', 0.16)
     }
+  }
+  setListenerPos(pos) {
+    if (!pos) return
+    this.listenerPos.x = pos.x || 0
+    this.listenerPos.y = pos.y || 0
+    this.listenerPos.z = pos.z || 0
+  }
+  _retireVoice(voice) {
+    const idx = this.enemyVoices.indexOf(voice)
+    if (idx !== -1) this.enemyVoices.splice(idx, 1)
+    try {
+      voice.src?.stop?.()
+    } catch {}
+    try {
+      voice.src?.disconnect?.()
+      voice.filter?.disconnect?.()
+      voice.env?.disconnect?.()
+    } catch {}
+    this.voiceStats.active = this.enemyVoices.length
+  }
+  /**
+   * Plays a voice-limited enemy sound (max 10 simultaneous enemy voices).
+   * - Silently skips sounds farther than `maxDist` (default 52m).
+   * - When 10 enemy voices are already active, immediately stops the oldest.
+   */
+  playEnemy(name, worldPos = null, { maxDist = MAX_ENEMY_SOUND_DIST, ampScale = 1 } = {}) {
+    let atten = 1
+    if (worldPos) {
+      const dx = (worldPos.x || 0) - this.listenerPos.x
+      const dy = (worldPos.y || 0) - this.listenerPos.y
+      const dz = (worldPos.z || 0) - this.listenerPos.z
+      const d = Math.hypot(dx, dy, dz)
+      if (!Number.isFinite(d) || d > maxDist) {
+        this.voiceStats.culledFar++
+        return false
+      }
+      atten = Math.max(0.08, 1 - d / maxDist)
+    }
+
+    // Prune any voices whose audio has naturally elapsed
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    for (let i = this.enemyVoices.length - 1; i >= 0; i--) {
+      if (nowMs >= this.enemyVoices[i].endAt) {
+        this.enemyVoices.splice(i, 1)
+      }
+    }
+
+    // Enforce hard cap of MAX_ENEMY_VOICES (10): stop the oldest voice first
+    while (this.enemyVoices.length >= MAX_ENEMY_VOICES) {
+      const oldest = this.enemyVoices[0]
+      this._retireVoice(oldest)
+      this.voiceStats.stolen++
+    }
+
+    const specs = {
+      hit: { freq: 170, end: 29, len: 0.42, amp: 0.45, type: 'triangle' },
+      roar: { freq: 145, end: 52, len: 0.58, amp: 0.34, type: 'sawtooth' },
+      slash: { freq: 680, end: 2800, len: 0.22, amp: 0.38, type: 'noise' },
+      death: { freq: 240, end: 36, len: 0.65, amp: 0.4, type: 'sawtooth' },
+      alert: { freq: 380, end: 220, len: 0.28, amp: 0.22, type: 'triangle' },
+    }
+    const spec = specs[name] || specs.hit
+    const voice = {
+      name,
+      startedAt: nowMs,
+      endAt: nowMs + spec.len * 1000 + 30,
+      src: null,
+      filter: null,
+      env: null,
+    }
+    this.enemyVoices.push(voice)
+    this.voiceStats.active = this.enemyVoices.length
+    this.voiceStats.played++
+
+    if (this.ctx && this.mix && !this.muted && this.ctx.state === 'running') {
+      try {
+        const c = this.ctx
+        const t = c.currentTime
+        const env = c.createGain()
+        const isNoise = spec.type === 'noise'
+        const src = isNoise ? c.createBufferSource() : c.createOscillator()
+        const filter = c.createBiquadFilter()
+        if (isNoise) {
+          src.buffer = this.noise
+          filter.type = 'bandpass'
+        } else {
+          src.type = spec.type
+          filter.frequency.value = 3000
+        }
+        const f = isNoise ? filter.frequency : src.frequency
+        f.setValueAtTime(spec.freq, t)
+        f.exponentialRampToValueAtTime(Math.max(1, spec.end), t + spec.len)
+        const peak = Math.max(0.0001, spec.amp * atten * ampScale)
+        env.gain.setValueAtTime(0.0001, t)
+        env.gain.exponentialRampToValueAtTime(peak, t + 0.008)
+        env.gain.exponentialRampToValueAtTime(0.0001, t + spec.len)
+        src.connect(filter).connect(env).connect(this.mix)
+        voice.src = src
+        voice.filter = filter
+        voice.env = env
+        src.onended = () => this._retireVoice(voice)
+        src.start(t)
+        src.stop(t + spec.len + 0.02)
+      } catch {}
+    }
+    return true
+  }
+  getVoiceStats() {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    for (let i = this.enemyVoices.length - 1; i >= 0; i--) {
+      if (nowMs >= this.enemyVoices[i].endAt) this.enemyVoices.splice(i, 1)
+    }
+    this.voiceStats.active = this.enemyVoices.length
+    return { ...this.voiceStats }
   }
   update(dt, a, boss, water, wet, paused, underwater = false) {
     if (!this.ctx || !this.mix || !this.wind || !this.engine || !a) return
