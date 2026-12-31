@@ -98,11 +98,12 @@ export function post(renderer, scene) {
     sun: new T.Vector2(),
     inv: new T.Matrix4(),
     previous: new T.Matrix4(),
-    rays: 12,
+    rays: 6,
     reflectWet: 0,
     blur: 0,
     ao: true,
     bloom: true,
+    edgeAA: true,
   }
   const uniforms = Object.fromEntries(Object.entries(u).map(([k, value]) => [k, { value }]))
   const quad = new FullScreenQuad(
@@ -113,23 +114,28 @@ export function post(renderer, scene) {
       vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader: `varying vec2 v;
  uniform sampler2D frame,depthTex;uniform vec2 texel,sun;uniform mat4 inv,previous;
- uniform int rays;uniform float reflectWet,blur;uniform bool ao,bloom;
+ uniform int rays;uniform float reflectWet,blur;uniform bool ao,bloom,edgeAA;
  float dep(vec2 p){return texture2D(depthTex,clamp(p,0.,1.)).x;}
  vec3 tap(vec2 p){return texture2D(frame,clamp(p,0.,1.)).rgb;}
  void main(){
   float z=dep(v);vec3 col=tap(v);
-  vec2 dx=vec2(texel.x,0.),dy=vec2(0.,texel.y);
-  vec3 a=tap(v-dx),b=tap(v+dx),c=tap(v-dy),d=tap(v+dy);
-  vec2 grad=vec2(dot(a-b,vec3(.3,.59,.11)),dot(c-d,vec3(.3,.59,.11)));
-  vec2 dir=normalize(vec2(-grad.y,grad.x)+.0001)*texel*.7;
-  col=mix(col,(tap(v-dir)+tap(v+dir))*.5,smoothstep(.18,.6,length(grad))*.65);
+  if(edgeAA){
+   vec2 dx=vec2(texel.x,0.),dy=vec2(0.,texel.y);
+   vec3 a=tap(v-dx),b=tap(v+dx),c=tap(v-dy),d=tap(v+dy);
+   vec2 grad=vec2(dot(a-b,vec3(.3,.59,.11)),dot(c-d,vec3(.3,.59,.11)));
+   float gl=length(grad);
+   if(gl>.18){
+    vec2 dir=normalize(vec2(-grad.y,grad.x)+.0001)*texel*.7;
+    col=mix(col,(tap(v-dir)+tap(v+dir))*.5,smoothstep(.18,.6,gl)*.65);
+   }
+  }
   if(z<1.){
    if(ao){
     float occ=0.;
-    for(int i=0;i<8;i++){float j=float(i)*2.4;vec2 p=vec2(cos(j),sin(j))*texel*(3.+float(i));
+    for(int i=0;i<4;i++){float j=float(i)*1.5707963+.785398;vec2 p=vec2(cos(j),sin(j))*texel*(3.5+float(i)*1.6);
      float delta=(z-dep(v+p))/max(.0001,1.-z);
      occ+=smoothstep(.008,.055,delta)*(1.-smoothstep(.08,.3,delta));}
-    col*=1.-.085*occ;
+    col*=1.-.17*occ;
    }
    if(blur>0.){
     vec4 old=previous*inv*vec4(v*2.-1.,z*2.-1.,1.);
@@ -140,20 +146,22 @@ export function post(renderer, scene) {
    }
    if(reflectWet>0. && v.y<.49){
     vec2 p=v;float ray=z;
-    for(int i=0;i<18;i++){p.y+=.016;ray+=.00024;
+    for(int i=0;i<8;i++){p.y+=.036;ray+=.00054;
      if(p.y>=1.)break;
-     if(dep(p)<ray && dep(p)>z+.0001){col=mix(col,tap(p),reflectWet*.23);break;}}
+     float d2=dep(p);
+     if(d2<ray && d2>z+.0001){col=mix(col,tap(p),reflectWet*.23);break;}}
    }
   }
   if(bloom){
    vec3 glow=vec3(0.);
-   for(int i=0;i<12;i++){float j=float(i);vec2 p=v+vec2(cos(j*2.4),sin(j*2.4))*texel*(2.+j*1.7);glow+=max(tap(p)-1.24,0.);}
-   col+=min(glow*.024,vec3(.78));
+   for(int i=0;i<6;i++){float j=float(i);vec2 p=v+vec2(cos(j*1.0471976),sin(j*1.0471976))*texel*(2.8+j*2.8);glow+=max(tap(p)-1.24,0.);}
+   col+=min(glow*.048,vec3(.78));
   }
   if(sun.x>-.1&&sun.x<1.1&&sun.y<1.2&&sun.y>0.){
    float s=0.;vec2 delta=sun-v;
-   for(int i=0;i<32;i++){if(i>=rays)break;vec2 p=v+delta*(float(i)/float(rays))*.85;s+=step(.99999,dep(p));}
-   col+=vec3(1.,.62,.23)*s/float(rays)*.16*max(0.,1.-length(delta));
+   float invRays=1./float(rays);
+   for(int i=0;i<8;i++){if(i>=rays)break;vec2 p=v+delta*(float(i)*invRays)*.85;s+=step(.99999,dep(p));}
+   col+=vec3(1.,.62,.23)*s*invRays*.16*max(0.,1.-length(delta));
    // Subtle anamorphic sun lens flare streak + ghost halo
    float anam=exp(-abs(v.y-sun.y)*48.)*exp(-abs(v.x-sun.x)*2.4);
    vec2 ghost=1.-sun;
@@ -189,30 +197,38 @@ export function post(renderer, scene) {
     }
     const { width, height } = renderer.domElement
     if (width <= 0 || height <= 0) return renderer.render(s, cam)
-    if (rt.width !== width || rt.height !== height) {
-      rt.setSize(width, height)
+    const rtScale = quality === 3 ? 0.85 : 0.75
+    const rtW = Math.max(1, Math.round(width * rtScale))
+    const rtH = Math.max(1, Math.round(height * rtScale))
+    if (rt.width !== rtW || rt.height !== rtH) {
+      rt.setSize(rtW, rtH)
       hasPrev = false
     }
     const prevTarget = renderer.getRenderTarget()
     const prevAutoClear = renderer.autoClear
-    u.texel.set(1 / width, 1 / height)
-    renderer.autoClear = true
-    renderer.setRenderTarget(rt)
-    renderer.render(s, cam)
-    renderer.setRenderTarget(prevTarget)
-    _sunNDC.copy(cam.position).addScaledVector(sunDir.value, 100).project(cam)
-    u.sun.set(_sunNDC.z > 1 ? -5 : _sunNDC.x * 0.5 + 0.5, _sunNDC.y * 0.5 + 0.5)
-    vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
-    const safeSpeed = Number.isFinite(speed) ? speed : 0
-    const blurAmt = settings.blur && hasPrev ? Math.min(0.38, safeSpeed * 0.014) : 0
-    if (blurAmt > 0) u.inv.copy(vp).invert()
-    uniforms.blur.value = blurAmt
-    uniforms.bloom.value = !!settings.bloom
-    uniforms.ao.value = !!settings.ao
-    uniforms.rays.value = quality === 3 ? 16 : 8
-    uniforms.reflectWet.value = settings.ssr && quality === 3 ? rain.value : 0
-    quad.render(renderer)
-    renderer.autoClear = prevAutoClear
+    u.texel.set(1 / rtW, 1 / rtH)
+    try {
+      renderer.autoClear = true
+      renderer.setRenderTarget(rt)
+      renderer.render(s, cam)
+      renderer.setRenderTarget(prevTarget)
+      _sunNDC.copy(cam.position).addScaledVector(sunDir.value, 100).project(cam)
+      u.sun.set(_sunNDC.z > 1 ? -5 : _sunNDC.x * 0.5 + 0.5, _sunNDC.y * 0.5 + 0.5)
+      vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+      const safeSpeed = Number.isFinite(speed) ? speed : 0
+      const blurAmt = settings.blur && hasPrev ? Math.min(0.38, safeSpeed * 0.014) : 0
+      if (blurAmt > 0) u.inv.copy(vp).invert()
+      uniforms.blur.value = blurAmt
+      uniforms.bloom.value = !!settings.bloom
+      uniforms.ao.value = !!settings.ao && quality >= 2
+      uniforms.edgeAA.value = quality === 3
+      uniforms.rays.value = quality === 3 ? 8 : 6
+      uniforms.reflectWet.value = settings.ssr && quality === 3 && rain.value > 0.08 ? rain.value : 0
+      quad.render(renderer)
+    } finally {
+      renderer.setRenderTarget(prevTarget)
+      renderer.autoClear = prevAutoClear
+    }
     u.previous.copy(vp)
     hasPrev = true
   }

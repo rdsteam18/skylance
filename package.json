@@ -8,6 +8,7 @@
     "build": "node scripts/build-standalone.mjs",
     "build:standalone": "node scripts/build-standalone.mjs",
     "assets:manifest": "node scripts/generate-manifest.mjs",
+    "check:meshes": "node scripts/bob-check.mjs",
     "preview": "vite preview",
     "test": "node tests/play.mjs"
   },

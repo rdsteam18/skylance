@@ -274,6 +274,8 @@ export function createDebugDrawer({
         if (ps.pool) lines.push(`Pool: ${ps.pool.inUse} used / ${ps.pool.available} free (${ps.pool.reused} reused)`)
         if (ps.shaders) lines.push(`Shaders: ${ps.shaders.compiledCount}/${ps.shaders.uniqueMaterials} warm (${ps.shaders.ms}ms)`)
         if (ps.voices) lines.push(`Voices: ${ps.voices.active}/${ps.voices.max} (stolen:${ps.voices.stolen} far:${ps.voices.culledFar})`)
+        if (ps.forest) lines.push(`Forest: ${ps.forest.count} low-poly (${ps.forest.drawCalls}dc)`)
+        if (ps.anim) lines.push(`Anim: IK=${ps.anim.pelvisOffset?.toFixed?.(2) ?? 0}m · slope L:${ps.anim.leftSlopeDeg?.toFixed?.(0) ?? 0}° R:${ps.anim.rightSlopeDeg?.toFixed?.(0) ?? 0}° · head:${ps.anim.headYawDeg?.toFixed?.(0) ?? 0}° · cape:${ps.anim.capeTipLag?.toFixed?.(2) ?? 0}m`)
         perfStat.textContent = lines.join('\n')
       }
     }

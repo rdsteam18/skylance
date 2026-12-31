@@ -111,9 +111,9 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   const pos=camera.position,full=!!profile.shadow&&!status.isMobile
   for(const c of land.chunks)c.visible=c.position.distanceTo(pos)<Math.min(camera.far+48,380)
   for(const o of [...game.rides,...game.train.cars])o.root.visible=(o.alive!==false)&&o.root.position.distanceTo(pos)<(full?111:78)
-  // Aggressive NPC cap on mobile (8 within 35m) & Fast desktop (10 within 45m)
-  const npcLimit=status.isMobile?8:full?999:10
-  const npcMaxDist=status.isMobile?35:full?95:45
+  // Aggressive NPC cap on mobile (8 within 35m), Fast desktop (10 within 45m), & High/Ultra (28 within 65m)
+  const npcLimit=status.isMobile?8:full?28:10
+  const npcMaxDist=status.isMobile?35:full?65:45
   const npcMaxSq=npcMaxDist*npcMaxDist
   let npcShown=0
   for(const o of game.crowd){
@@ -126,7 +126,7 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   for(const it of game.fx.items)it.p.visible=!it.broken&&it.p.position.distanceTo(pos)<(full?74:46)
   for(const c of game.cars)c.p.visible=c.p.position.distanceTo(pos)<(full?116:76)
   if(shadows.visible)shadows.userData.update()
-  if(pos.distanceTo(location)<5)return
+  if(pos.distanceTo(location)<7)return
   location.copy(pos)
   const trimScale=trimLevel===2?0.65:trimLevel===1?0.82:1
   const r=profile.radius*trimScale
@@ -139,11 +139,12 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
    grass.instanceColor.array.set(colors.subarray(i*3,i*3+3),n*3);n++
   }
   grass.count=n;grass.instanceMatrix.needsUpdate=grass.instanceColor.needsUpdate=true
+  status.maxGrass=maxGrass
   status.visibleGrass=n
   for(const m of staticBatches){
    const d=m.boundingSphere.distanceToPoint(location)
    m.visible=d<Math.min(camera.far,full?222:135)
-   m.castShadow=full&&d<38
+   m.castShadow=full&&d<28
   }
  }
  apply()

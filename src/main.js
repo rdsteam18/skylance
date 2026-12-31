@@ -18,6 +18,8 @@ import { LODSystem } from './world/LODSystem.js'
 import { EnemySpatialGrid } from './core/EnemySpatialGrid.js'
 import { FlowFieldSystem } from './core/FlowFieldSystem.js'
 import { precompileAllShaders } from './core/ShaderPrecompiler.js'
+import { createAnimatedNormalController } from './shaders/AnimatedNormals.js'
+import { buildLowPolyForest } from './world/LowPolyForest.js'
 import { AssetPreloader } from './core/AssetPreloader.js'
 import { OfficialAssetLoader } from './world/OfficialAssetLoader.js'
 import { detectHardware } from './core/quality.js'
@@ -216,6 +218,8 @@ async function main() {
       pool: game.nightMonsters?.getPoolStats?.() || null,
       shaders: game.shaderCompileStats || null,
       voices: game.sound?.getVoiceStats?.() || null,
+      forest: game.lowPolyForest?.getStats?.() || null,
+      anim: game.hero?.getAnimStats?.() || null,
     }),
   })
   // Minecraft-style 3-ring dynamic chunk streaming (96m chunks over 2400x2400m world)
@@ -261,7 +265,15 @@ async function main() {
   game.spatialPlanner = new WorldSpatialPlanner()
   game.spatialPlanner.addRailCurve?.(express.curve, 180)
   buildRailwayNetwork(scene, express.curve)
-  buildHeroTrees(scene, { mobile: game.graphics.isMobile })
+  const animatedNormals = (game.animatedNormals = createAnimatedNormalController())
+  const heroTrees = (game.heroTrees = buildHeroTrees(scene, {
+    mobile: game.graphics.isMobile,
+    animatedNormals: game.graphics.isMobile ? null : animatedNormals,
+  }))
+  const lowPolyForest = (game.lowPolyForest = buildLowPolyForest(scene, {
+    isMobile: game.graphics.isMobile,
+    tier: game.graphics.tier,
+  }))
   const officialAssets = (game.officialAssets = new OfficialAssetLoader())
   const tunnels = (game.tunnels = buildTunnels(scene))
   const foliageInstancer = new FoliageInstancer()
@@ -332,6 +344,8 @@ async function main() {
     villageRoads?.root,
     trainSignals?.root,
     tunnels?.root,
+    heroTrees,
+    lowPolyForest?.root,
     westVillage?.group,
     game.castle?.group,
     prisonSystem?.group,
@@ -535,8 +549,31 @@ async function main() {
     if (!game.paused) {
       // Gameplay-critical 60 Hz updates
       sound.setListenerPos(camera.position)
+      animatedNormals.update(dt, weather.wind)
+      lowPolyForest.update(game.time, weather.wind)
       enemyGrid.rebuildFromGame(game)
       flowField.update(dt, game.pos, game, (wx, wz) => floorAt(wx, wz) >= -1.85)
+      if (game.hero?.setLookTarget) {
+        let bestPos = null
+        let bestSq = 14 * 14
+        const px = game.pos.x, pz = game.pos.z
+        const scan = (arr) => {
+          if (!arr) return
+          for (let i = 0; i < arr.length; i++) {
+            const a = arr[i]
+            if (!a || a.alive === false || !a.root?.visible) continue
+            const p = a.root.position
+            const dSq = (p.x - px) ** 2 + (p.z - pz) ** 2
+            if (dSq > 0.5 && dSq < bestSq) { bestSq = dSq; bestPos = p }
+          }
+        }
+        scan(game.nightMonsters?.monsters)
+        scan(game.demodogs?.monsters)
+        scan(game.enemies)
+        scan(game.armyPatrol?.soldiers)
+        if (bestPos) game.hero.setLookTarget({ x: bestPos.x, y: bestPos.y + 1.5, z: bestPos.z })
+        else game.hero.setLookTarget(null)
+      }
       dn = dayNight.update(dt, camera.position, settings, game)
       express.update(dt, sound)
       nightMonsters.update(dt, dn.isNight || missionDirector.eclipseActive, game)

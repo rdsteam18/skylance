@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { HeroCharacter } from './HeroCharacter.js'
+import { CharacterAnimationRig } from './CharacterAnimationRig.js'
 import { disc } from '../core/kit.js'
 import { floorAt } from '../world/terrain.js'
 
@@ -91,12 +92,38 @@ export function createHunterAdapter(scene, { envMap = null, qualityTier = 'mediu
     vehicleRoll: 0,
   }
 
+  const animRig = new CharacterAnimationRig({ capeNodes: 4, capeSegLen: 0.24 })
+  const _footPosL = new T.Vector3()
+  const _footPosR = new T.Vector3()
+  const _anchorPos = new T.Vector3()
+  const _fwd = new T.Vector3()
+  const _up = new T.Vector3(0, 1, 0)
+  const _right = new T.Vector3()
+  const _headTarget = new T.Vector3()
+  const _hasLookTarget = { value: false }
+  const _groundFn = (x, z) => floorAt(x, z)
+  const _j = hunter.joints || {}
+  const _leftLeg = { hip: _j.thighL, knee: _j.shinL, ankle: _j.footL, foot: _j.footL, soleOffset: 0.09 }
+  const _rightLeg = { hip: _j.thighR, knee: _j.shinR, ankle: _j.footR, foot: _j.footR, soleOffset: 0.09 }
+
   let lastEmote = ''
 
   return {
     root,
     shadow,
     hunter,
+    animRig,
+    getAnimStats() {
+      return animRig.getStats()
+    },
+    setLookTarget(pos) {
+      if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z)) {
+        _headTarget.set(pos.x, pos.y, pos.z)
+        _hasLookTarget.value = true
+      } else {
+        _hasLookTarget.value = false
+      }
+    },
     setEnvMap(tex) {
       if (!tex) return
       hunter.envMap = tex
@@ -153,6 +180,21 @@ export function createHunterAdapter(scene, { envMap = null, qualityTier = 'mediu
       state.lookPitch = 0
       state.windVec.set(1.2 * wind, 0.1, 0.45 * wind)
 
+      // Populate live terrain heights & slope normals under each foot
+      if (!seated && !a.swimming && _j.footL && _j.footR) {
+        _j.footL.getWorldPosition(_footPosL)
+        _j.footR.getWorldPosition(_footPosR)
+        state.groundHeightL = floorAt(_footPosL.x, _footPosL.z)
+        state.groundHeightR = floorAt(_footPosR.x, _footPosR.z)
+        animRig.sampleGroundNormal(_footPosL.x, _footPosL.z, _groundFn, state.groundNormalL)
+        animRig.sampleGroundNormal(_footPosR.x, _footPosR.z, _groundFn, state.groundNormalR)
+      } else {
+        state.groundHeightL = undefined
+        state.groundHeightR = undefined
+        state.groundNormalL.set(0, 1, 0)
+        state.groundNormalR.set(0, 1, 0)
+      }
+
       if (seated && ride?.sockets) {
         const s = ride.sockets
         s.seat.getWorldPosition(seatPos)
@@ -172,6 +214,40 @@ export function createHunterAdapter(scene, { envMap = null, qualityTier = 'mediu
       const targetPitch = a.swimming ? -0.95 : 0
       hunter.group.rotation.x += (targetPitch - hunter.group.rotation.x) * Math.min(1, dt * 7)
       hunter.update(dt, state)
+
+      // Apply all 5 explicit animation rig techniques on top of base pose
+      hunter.group.getWorldDirection(_fwd)
+      _right.crossVectors(_up, _fwd).normalize()
+      if (hunter._scarfAnchor) hunter._scarfAnchor.getWorldPosition(_anchorPos)
+      else _anchorPos.copy(root.position).setY(root.position.y + 1.65)
+      if (!seated) {
+        animRig.updateFootIKAndSlope({
+          leftLeg: _leftLeg,
+          rightLeg: _rightLeg,
+          pelvis: _j.pelvis,
+          groundFn: _groundFn,
+          dt,
+          isAirborne: !!a.air,
+          isSwimming: !!a.swimming,
+        })
+      }
+      animRig.updateHeadLookAt({
+        head: _j.head,
+        neck: _j.neck,
+        root: hunter.group,
+        targetWorldPos: _hasLookTarget.value ? _headTarget : null,
+        dt,
+      })
+      animRig.updateCapeSpringAndCollision({
+        anchorWorldPos: _anchorPos,
+        forwardDir: _fwd,
+        upDir: _up,
+        rightDir: _right,
+        velocity: state.velocity,
+        windVec: state.windVec,
+        stepBob: spd > 0.25 && !a.air ? Math.sin(t * 9.5) * Math.min(1, spd * 0.2) : 0,
+        dt,
+      })
     },
     dispose() {
       hunter.dispose()

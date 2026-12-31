@@ -1,18 +1,27 @@
 import * as T from 'three'
 import { canvas, group, random, PI, hypot, abs } from '../core/kit.js'
-import { gust } from '../shaders/surfaces.js'
+import { clock, gust } from '../shaders/surfaces.js'
 import { floorAt, ground } from '../world/terrain.js'
 import { road, rail } from '../world/layout.js'
 
 let sharedLeafTex = null
 let sharedWillowTex = null
+
+function configureFoliageTexture(tex) {
+  tex.minFilter = T.LinearMipmapLinearFilter
+  tex.magFilter = T.LinearFilter
+  tex.generateMipmaps = true
+  tex.needsUpdate = true
+  return tex
+}
+
 function getAlphaLeafCardTexture() {
   if (sharedLeafTex) return sharedLeafTex
   sharedLeafTex = canvas(128, 128, (c, w, h) => {
     c.clearRect(0, 0, w, h)
     const r = random(717)
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * PI * 2 + r(-0.2, 0.2)
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * PI * 2 + r(-0.18, 0.18)
       const dist = r(8, 34)
       const lx = w * 0.5 + Math.cos(a) * dist
       const ly = h * 0.5 + Math.sin(a) * dist
@@ -21,10 +30,10 @@ function getAlphaLeafCardTexture() {
       c.rotate(a)
       c.fillStyle = i % 3 === 0 ? '#558732' : i % 3 === 1 ? '#72a83c' : '#c0bc3e'
       c.beginPath()
-      c.ellipse(0, 0, r(18, 28), r(8, 13), 0, 0, PI * 2)
+      c.ellipse(0, 0, r(19, 28), r(9, 13), 0, 0, PI * 2)
       c.fill()
-      c.strokeStyle = 'rgba(34,54,18,0.45)'
-      c.lineWidth = 1.5
+      c.strokeStyle = 'rgba(34,54,18,0.62)'
+      c.lineWidth = 1.6
       c.beginPath()
       c.moveTo(-18, 0)
       c.lineTo(18, 0)
@@ -32,7 +41,7 @@ function getAlphaLeafCardTexture() {
       c.restore()
     }
   })
-  return sharedLeafTex
+  return configureFoliageTexture(sharedLeafTex)
 }
 
 function getWillowCurtainTexture() {
@@ -43,20 +52,103 @@ function getWillowCurtainTexture() {
     for (let s = 0; s < 14; s++) {
       const sx = 12 + (s / 13) * (w - 24) + r(-3, 3)
       c.strokeStyle = s % 2 ? '#4d823b' : '#6ea447'
-      c.lineWidth = 2.4
+      c.lineWidth = 3.0
       c.beginPath()
       c.moveTo(sx, 2)
       c.quadraticCurveTo(sx + r(-6, 6), h * 0.5, sx + r(-8, 8), h - r(4, 24))
       c.stroke()
-      for (let y = 12; y < h - 14; y += 14) {
-        c.fillStyle = y % 28 === 0 ? '#5fa047' : '#80bd54'
+      for (let y = 10; y < h - 12; y += 13) {
+        c.fillStyle = y % 26 === 0 ? '#5fa047' : '#80bd54'
         c.beginPath()
-        c.ellipse(sx + r(-4, 4), y, 4.5, 9, r(-0.3, 0.3), 0, PI * 2)
+        c.ellipse(sx + r(-4, 4), y, 5.2, 9.5, r(-0.3, 0.3), 0, PI * 2)
         c.fill()
       }
     }
   })
-  return sharedWillowTex
+  return configureFoliageTexture(sharedWillowTex)
+}
+
+/**
+ * Self-contained subtle breeze normal drift & specular shimmer for desktop foliage
+ * when no external AnimatedNormals controller is provided.
+ */
+function applyBreezeNormalShimmer(mat) {
+  const cacheTag = 'hero-foliage-shimmer-v1'
+  const hasOwnKey =
+    Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') &&
+    typeof mat.customProgramCacheKey === 'function'
+  const prevKey = hasOwnKey ? mat.customProgramCacheKey.bind(mat) : null
+  mat.customProgramCacheKey = () => (prevKey ? `${prevKey()}|${cacheTag}` : cacheTag)
+
+  const prevCompile = mat.onBeforeCompile
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (typeof prevCompile === 'function') prevCompile.call(mat, shader, renderer)
+    shader.uniforms.uLeafClock = clock
+
+    if (!shader.vertexShader.includes('vLeafWPos')) {
+      shader.vertexShader =
+        'varying vec3 vLeafWPos;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+  vec4 leafWLocal = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    leafWLocal = instanceMatrix * leafWLocal;
+  #endif
+  vLeafWPos = (modelMatrix * leafWLocal).xyz;`,
+        )
+    }
+
+    if (!shader.fragmentShader.includes('uLeafClock')) {
+      shader.fragmentShader =
+        'uniform float uLeafClock;\nvarying vec3 vLeafWPos;\n' +
+        shader.fragmentShader.replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+  {
+    float lpx = sin(vLeafWPos.x * 1.9 + uLeafClock * 2.1 + vLeafWPos.y * 1.1);
+    float lpy = cos(vLeafWPos.z * 2.3 - uLeafClock * 1.7 + vLeafWPos.x * 0.9);
+    normal = normalize(normal + vec3(lpx * 0.1, lpy * 0.08, 0.0));
+  }`,
+        )
+    }
+  }
+  mat.needsUpdate = true
+  return mat
+}
+
+function makeFoliageMaterial({ mobile, texture, color, roughness, animatedNormals }) {
+  if (mobile) {
+    // Solid low-poly clusters on mobile prevent Adreno/Mali alpha overdraw stalls
+    return gust(
+      new T.MeshStandardMaterial({
+        color,
+        roughness,
+        transparent: false,
+        alphaTest: 0,
+      }),
+    )
+  }
+
+  // Desktop: crisp alpha-cut cards; alphaToCoverage deliberately disabled for SwiftShader safety
+  const mat = new T.MeshStandardMaterial({
+    map: texture,
+    alphaTest: 0.45,
+    alphaToCoverage: false,
+    transparent: false,
+    side: T.DoubleSide,
+    color,
+    roughness,
+  })
+  mat.customProgramCacheKey = () => 'hero-tree-foliage-v1'
+  gust(mat)
+
+  if (animatedNormals && typeof animatedNormals.applyToMaterial === 'function') {
+    animatedNormals.applyToMaterial(mat, { scale: 1.8, strength: 0.22, isWater: false })
+  } else {
+    applyBreezeNormalShimmer(mat)
+  }
+  return mat
 }
 
 /**
@@ -67,31 +159,39 @@ function getWillowCurtainTexture() {
  *   - 'palm'   (coastal palm/cypress)
  *   - 'willow' (drooping emerald lakeside willow framing Emerald/Azure Lakes & Silver River)
  */
-export function buildHeroTrees(scene, { mobile = false } = {}) {
+export function buildHeroTrees(scene, { mobile = false, animatedNormals = null } = {}) {
   const leafTex = mobile ? null : getAlphaLeafCardTexture()
   const willowTex = mobile ? null : getWillowCurtainTexture()
   const barkMat = new T.MeshStandardMaterial({ color: 0x56392c, roughness: 0.92 })
   const rootMat = new T.MeshStandardMaterial({ color: 0x452d22, roughness: 0.95 })
-  const oakMat = gust(
-    mobile
-      ? new T.MeshStandardMaterial({ color: 0xc99c3c, roughness: 0.85, transparent: false, alphaTest: 0 })
-      : new T.MeshStandardMaterial({ map: leafTex, alphaTest: 0.44, side: T.DoubleSide, color: 0xffd27a, roughness: 0.78 }),
-  )
-  const pineMat = gust(
-    mobile
-      ? new T.MeshStandardMaterial({ color: 0x427042, roughness: 0.88, transparent: false, alphaTest: 0 })
-      : new T.MeshStandardMaterial({ map: leafTex, alphaTest: 0.44, side: T.DoubleSide, color: 0x5a9156, roughness: 0.82 }),
-  )
-  const palmMat = gust(
-    mobile
-      ? new T.MeshStandardMaterial({ color: 0x6ba64c, roughness: 0.85, transparent: false, alphaTest: 0 })
-      : new T.MeshStandardMaterial({ map: leafTex, alphaTest: 0.44, side: T.DoubleSide, color: 0x80bd60, roughness: 0.75 }),
-  )
-  const willowMat = gust(
-    mobile
-      ? new T.MeshStandardMaterial({ color: 0x74b856, roughness: 0.86, transparent: false, alphaTest: 0 })
-      : new T.MeshStandardMaterial({ map: willowTex, alphaTest: 0.36, side: T.DoubleSide, color: 0x9ae072, roughness: 0.76 }),
-  )
+  const oakMat = makeFoliageMaterial({
+    mobile,
+    texture: leafTex,
+    color: mobile ? 0xc99c3c : 0xffd27a,
+    roughness: mobile ? 0.85 : 0.78,
+    animatedNormals,
+  })
+  const pineMat = makeFoliageMaterial({
+    mobile,
+    texture: leafTex,
+    color: mobile ? 0x427042 : 0x5a9156,
+    roughness: mobile ? 0.88 : 0.82,
+    animatedNormals,
+  })
+  const palmMat = makeFoliageMaterial({
+    mobile,
+    texture: leafTex,
+    color: mobile ? 0x6ba64c : 0x80bd60,
+    roughness: mobile ? 0.85 : 0.75,
+    animatedNormals,
+  })
+  const willowMat = makeFoliageMaterial({
+    mobile,
+    texture: willowTex,
+    color: mobile ? 0x74b856 : 0x9ae072,
+    roughness: mobile ? 0.86 : 0.76,
+    animatedNormals,
+  })
 
   const cardGeo = new T.PlaneGeometry(3.4, 3.4)
   const frondGeo = new T.PlaneGeometry(2.8, 3.6)
