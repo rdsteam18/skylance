@@ -25,7 +25,8 @@ import {
 import { ground, floorAt } from '../world/terrain.js'
 import { stable, garage, road, track, trackM } from '../world/layout.js'
 import { paintSurface } from '../shaders/surfaces.js'
-import { bevelBoxGeo, splineTubeGeo, smokestackGeo } from '../world/ProceduralGeoKit.js'
+import { bevelBoxGeo, splineTubeGeo } from '../world/ProceduralGeoKit.js'
+import { buildSilvertonLocomotive, buildSilvertonTender, buildVintageCoach } from './SilvertonLocomotiveBuilder.js'
 import { NPCCharacter } from './NPCCharacter.js'
 const tire = 0x191c29,
   steel = 0x505566,
@@ -296,56 +297,19 @@ export function vehicle(scene, bike = false) {
 }
 export function train(scene) {
   const cars = [],
-    ownedLights = [],
     end = trackM(-354)
   for (let j = 0; j < 5; j++) {
-    const root = group(scene),
-      p = group(root),
-      bogies = []
+    const root = group(scene)
     root.rotation.order = 'YXZ'
-    box(p, tire, 0, 0.707, 0, 3.25, 0.37, 9.8)
-    if (!j) {
-      cyl(p, paintSurface(0x17404a, 0.72), 0, 2, -1.5, 1.219, 1.219, 6.5, 16).rotation.x = PI / 2
-      for (let z = -4.55; z < 2; z += 1.42) ring(p, gold, 0, 2, z, 1.217, 0.057)
-      // Turned LatheGeometry flared smokestack & cowcatcher grille
-      shape(p, smokestackGeo(), tire, 0, 3.05, -3.24)
-      for (let k = -3; k <= 3; k++)
-        rod(p, steel, [k * 0.22, 0.2, -5.55], [k * 0.38, 0.95, -4.65], 0.045, 0.032, 6)
-      // Boiler side steam pipes (CatmullRomCurve3)
-      for (let s of [-1, 1])
-        shape(
-          p,
-          splineTubeGeo(
-            [
-              [s * 1.18, 2.0, -3.9],
-              [s * 1.32, 2.15, -1.2],
-              [s * 1.28, 1.85, 1.3],
-            ],
-            0.055,
-            12,
-            8,
-          ),
-          gold,
-        )
-      box(p, 0x21525c, 0, 2.081, 3.062, 3.19, 2.55, 3.71)
-      ball(p, glow(0xffeb92), 0, 2.39, -4.78, 0.365)
-      ownedLights.push(lamp(root, 0, 2.39, -4.98))
+    let assembly
+    if (j === 0) {
+      assembly = buildSilvertonLocomotive(root, { number: '100', addBeamCone: true })
+    } else if (j === 1) {
+      assembly = buildSilvertonTender(root, { label: 'SILVERTON R.R. CO.' })
     } else {
-      box(p, j % 2 ? 0x8e3a26 : 0x1b4753, 0, 2.08, 0, 3.112, 2.73, 9.64)
-      for (let s of [-1, 1]) {
-        for (let k = -3; k <= 3; k++) box(p, 0xffca66, s * 1.562, 2.424, k * 1.264, 0.061, 1, 1.077)
-        for (let y of [1.493, 3.12]) box(p, gold, s * 1.575, y, 0, 0.062, 0.106, 9.68)
-      }
+      assembly = buildVintageCoach(root, j - 2)
     }
-    box(p, steel, 0, 3.507, j ? 0 : 3.08, 3.31, 0.281, j ? 9.893 : 3.98)
-    batch(p, 100)
-    for (let k of [-1, 1]) {
-      const b = group(root, 0, 0.432, k * 3.107)
-      for (let s of [-1, 1]) cyl(b, tire, 0, 0, s * 0.611, 0.46, 0.46, 2.39, 10).rotation.z = PI / 2
-      const piston = box(b, gold, -1.241, 0, 0, 0.084, 0.097, 1.36)
-      bogies.push({ b, piston, k })
-    }
-    cars.push({ root, bogies })
+    cars.push({ root, bogies: [], assembly })
   }
   const obj = {
     m: trackM(61),
@@ -367,7 +331,7 @@ export function train(scene) {
       this.m = min(end, this.m + safeDt * this.speed)
       this.parked = this.m >= end - 0.3
       const railY = (pt) => max(pt.y, floorAt(pt.x, pt.z) + 0.24)
-      cars.forEach(({ root, bogies }, i) => {
+      cars.forEach(({ root, assembly }, i) => {
         const d = this.m - i * 10,
           p = track(d),
           fwdP = track(d + 2),
@@ -380,17 +344,14 @@ export function train(scene) {
         const hLen = max(1e-4, Math.hypot(dir.x, dir.z))
         root.rotation.y = Math.atan2(-dir.x, -dir.z)
         root.rotation.x = Math.atan2(fy - by, hLen)
-        for (let { b, piston, k } of bogies) {
-          const v = track(d - 3 * k + 1).sub(track(d - 3 * k - 1))
-          b.rotation.y = Math.atan2(-v.x, -v.z) - root.rotation.y
-          piston.position.y = sin(this.m * 2) * 0.21
-          piston.position.z = cos(this.m * 2) * 0.21
-        }
+        assembly?.updateGear?.(this.m, safeDt, this.speed, this.speed < 0.2, 10)
       })
     },
     dispose() {
-      for (const l of ownedLights) l.dispose?.()
-      for (const c of cars) c.root.removeFromParent()
+      for (const c of cars) {
+        c.assembly?.dispose?.()
+        c.root.removeFromParent()
+      }
       cars.length = 0
     },
   }

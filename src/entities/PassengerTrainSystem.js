@@ -2,6 +2,7 @@ import * as T from 'three'
 import { box, cyl, ring, group, glow, canvas, standard, PI, V } from '../core/kit.js'
 import { VILLAGE_STATIONS } from '../world/VillageArchitect.js'
 import { floorAt } from '../world/terrain.js'
+import { buildSilvertonLocomotive } from './SilvertonLocomotiveBuilder.js'
 
 const STOP_DURATION = 25.0
 const WATER_LEVEL = -1.65
@@ -305,118 +306,35 @@ export class PassengerTrainSystem {
       const car = group(this.scene)
       const isEngine = i === 0
 
-      // Underframe chassis resting cleanly above wheel tops
-      box(car, 0x22252b, 0, 0.86, 0, 2.9, 0.18, 9.24)
-      // Red/brass end buffer beams + iron buffers
-      for (const bz of [-4.62, 4.62]) {
-        box(car, 0x7c2520, 0, 0.78, bz, 2.84, 0.22, 0.12)
-        for (const sx of [-0.92, 0.92]) {
-          cyl(car, 0x2c3037, sx, 0.78, bz + Math.sign(bz) * 0.14, 0.08, 0.1, 0.22, 8).rotation.x = PI * 0.5
-          cyl(car, 0x9aa4b0, sx, 0.78, bz + Math.sign(bz) * 0.26, 0.16, 0.16, 0.05, 10).rotation.x = PI * 0.5
+      // Legacy coach underframe chassis & end buffer beams (locomotive builds its own bar frame & pilot)
+      if (!isEngine) {
+        box(car, 0x22252b, 0, 0.86, 0, 2.9, 0.18, 9.24)
+        for (const bz of [-4.62, 4.62]) {
+          box(car, 0x7c2520, 0, 0.78, bz, 2.84, 0.22, 0.12)
+          for (const sx of [-0.92, 0.92]) {
+            cyl(car, 0x2c3037, sx, 0.78, bz + Math.sign(bz) * 0.14, 0.08, 0.1, 0.22, 8).rotation.x = PI * 0.5
+            cyl(car, 0x9aa4b0, sx, 0.78, bz + Math.sign(bz) * 0.26, 0.16, 0.16, 0.05, 10).rotation.x = PI * 0.5
+          }
         }
+        // Coupling bar linking adjacent cars
+        if (i > 0) box(car, 0x1a1c22, 0, 0.78, -4.85, 0.24, 0.16, 0.65)
+        if (i < 2) box(car, 0x1a1c22, 0, 0.78, 4.85, 0.24, 0.16, 0.65)
       }
-      // Coupling bar linking adjacent cars
-      if (i > 0) box(car, 0x1a1c22, 0, 0.78, -4.85, 0.24, 0.16, 0.65)
-      if (i < 2) box(car, 0x1a1c22, 0, 0.78, 4.85, 0.24, 0.16, 0.65)
 
       if (isEngine) {
-        // Boiler barrel + dark smokebox front + brass bands
-        cyl(car, 0x164a5b, 0, 2.02, -0.8, 1.02, 1.02, 4.8, 16).rotation.x = PI * 0.5
-        cyl(car, 0x22272f, 0, 2.02, -3.72, 1.04, 1.04, 1.15, 16).rotation.x = PI * 0.5
-        cyl(car, 0x1c2026, 0, 2.02, -4.34, 0.84, 0.94, 0.18, 16).rotation.x = PI * 0.5
-        for (const bz of [-3.12, -1.75, -0.4, 0.95]) {
-          ring(car, 0xd4aa58, 0, 2.02, bz, 1.03, 0.045, 18)
-        }
-        // Boiler side brass handrails
-        for (const sx of [-1.06, 1.06]) {
-          cyl(car, 0xd4aa58, sx, 2.26, -1.45, 0.025, 0.025, 5.2, 6).rotation.x = PI * 0.5
-        }
-        // Flared smokestack with brass rim + emitter anchor
-        cyl(car, 0x1f2228, 0, 3.32, -3.55, 0.3, 0.25, 1.12, 12)
-        cyl(car, 0x262a31, 0, 3.88, -3.55, 0.42, 0.3, 0.28, 12)
-        ring(car, 0xd4aa58, 0, 3.99, -3.55, 0.4, 0.035, 14).rotation.x = PI * 0.5
-        this._stackEmitter.position.set(0, 4.15, -3.55)
-        car.add(this._stackEmitter)
-
-        // Brass steam dome & teal sand dome
-        cyl(car, 0xcba14f, 0, 3.12, -0.55, 0.32, 0.44, 0.56, 12)
-        cyl(car, 0xcba14f, 0, 3.4, -0.55, 0.18, 0.32, 0.16, 12)
-        cyl(car, 0x185265, 0, 3.06, -1.65, 0.36, 0.42, 0.46, 12)
-
-        // Swinging Brass Bell mounted inside arched yoke frame
-        const bellFrame = group(car, 0, 3.06, -2.55)
-        for (const sx of [-0.26, 0.26]) {
-          box(bellFrame, 0x23272e, sx, 0.22, 0, 0.05, 0.48, 0.06)
-        }
-        box(bellFrame, 0x23272e, 0, 0.46, 0, 0.58, 0.05, 0.07)
-        this._bellPivot = group(bellFrame, 0, 0.42, 0)
-        cyl(this._bellPivot, 0xe2b95b, 0, -0.18, 0, 0.09, 0.2, 0.28, 12)
-        ring(this._bellPivot, 0xf2cd74, 0, -0.32, 0, 0.19, 0.025, 12).rotation.x = PI * 0.5
-        cyl(this._bellPivot, 0x4b3b24, 0, -0.34, 0, 0.04, 0.04, 0.08, 6)
-
-        // Locomotive brass headlamp + emissive lens + translucent beam cone (ZERO PointLight!)
-        cyl(car, 0x242830, 0, 2.75, -4.38, 0.34, 0.38, 0.46, 12).rotation.x = PI * 0.5
-        ring(car, 0xd8b15d, 0, 2.75, -4.6, 0.34, 0.04, 14)
-        cyl(car, this._headlightMat, 0, 2.75, -4.58, 0.28, 0.28, 0.08, 12).rotation.x = PI * 0.5
-        const beamCone = new T.Mesh(beamGeo, beamMat)
-        beamCone.position.set(0, 2.72, -4.62)
-        beamCone.rotation.x = -PI * 0.5 + 0.07 // tilted subtly downward onto track ahead
-        car.add(beamCone)
-
-        // Front destination / express headboard
-        box(car, 0x1c2026, 0, 1.48, -4.48, 1.68, 0.42, 0.08)
-        const hb = box(car, headboardMat, 0, 1.48, -4.53, 1.56, 0.34, 0.04)
-        hb.castShadow = false
-
-        // Engine Cab + curved roof overhang + glowing warm side windows + steam whistle
-        box(car, 0x164a5b, 0, 2.08, 2.72, 2.86, 2.26, 3.36)
-        box(car, 0xc7923a, 0, 1.32, 2.72, 2.92, 0.14, 3.42) // brass waist stripe
-        box(car, 0x2d353e, 0, 3.32, 2.82, 3.16, 0.18, 3.92) // curved roof visor
-        cyl(car, 0xd8b15d, 0.35, 3.55, 1.85, 0.05, 0.05, 0.36, 8) // brass steam whistle
-        for (const sx of [-1.45, 1.45]) {
-          box(car, lanternGlassMat, sx, 2.42, 2.45, 0.05, 0.72, 1.25)
-          box(car, 0x3b2a1e, sx, 2.42, 2.45, 0.06, 0.74, 0.07) // window mullion
-        }
-        // Pulsing firebox ember glow visible on throatplate/ashpan inside & beneath cab
-        box(car, 0x1b1e23, 0, 1.38, 1.28, 1.2, 0.72, 0.62)
-        box(car, this._fireboxMat, 0, 1.32, 1.56, 0.88, 0.44, 0.16)
-        box(car, this._fireboxMat, 0, 0.94, 1.15, 1.35, 0.12, 0.85) // under-grate amber glow reflection
-
-        // Slanted Cowcatcher pilot fender
-        box(car, 0x2d323b, 0, 0.54, -4.78, 2.15, 0.22, 0.38)
-        for (let k = -4; k <= 4; k++) {
-          const slat = box(car, 0x3b414c, k * 0.22, 0.5, -4.92 + Math.abs(k) * 0.04, 0.06, 0.58, 0.08)
-          slat.rotation.x = 0.56
-        }
-
-        // Front brass steam cylinders & reciprocating pistons + emitter anchors
-        for (const [ci, sx] of [[-1, -1.16], [1, 1.16]].entries()) {
-          cyl(car, 0x252a33, sx, 0.52, -3.35, 0.34, 0.34, 1.12, 12).rotation.x = PI * 0.5
-          cyl(car, 0xc7a35e, sx, 0.52, -3.9, 0.36, 0.36, 0.1, 12).rotation.x = PI * 0.5
-          cyl(car, 0xc7a35e, sx, 0.52, -2.8, 0.36, 0.36, 0.1, 12).rotation.x = PI * 0.5
-          this._cylEmitters[ci].position.set(sx + Math.sign(sx) * 0.25, 0.42, -3.35)
-          car.add(this._cylEmitters[ci])
-
-          const pRod = box(car, 0xc5cdd8, sx, 0.52, -2.25, 0.065, 0.085, 1.25)
-          this._pistons.push({ obj: pRod, side: sx, baseZ: -2.25, stroke: 0.22, phaseOffset: sx > 0 ? PI * 0.5 : 0 })
-
-          // Animated steel connecting side-rod linking front & rear driving wheels
-          const sRod = box(car, 0xd4dde8, Math.sign(sx) * 0.9, 0.44, -0.35, 0.055, 0.12, 3.35)
-          this._sideRods.push({
-            obj: sRod,
-            side: sx,
-            baseY: 0.44,
-            baseZ: -0.35,
-            radius: 0.21,
-            phaseOffset: sx > 0 ? PI * 0.5 : 0,
-          })
-        }
-
-        // Locomotive wheels: front pony axle (r=0.30) + 2 big driving axles (r=0.44)
-        this._buildWheelPair(car, -3.65, 0.3, false)
-        this._buildWheelPair(car, -1.9, 0.44, true)
-        this._buildWheelPair(car, 1.2, 0.44, true)
-        this._buildWheelPair(car, 3.35, 0.36, false)
+        const loco = buildSilvertonLocomotive(car, {
+          number: '4',
+          addBeamCone: true,
+          headboardMat,
+          cabColor: 0x1f555e,
+          boilerColor: 0x2c3c48,
+        })
+        this._loco = loco
+        this._stackEmitter = loco.stackEmitter
+        this._cylEmitters = loco.cylEmitters
+        this._headlightMat = loco.headlightMat
+        this._fireboxMat = loco.fireboxMat
+        this._bellPivot = loco.bellPivot
       } else {
         // Hollow walk-in passenger coach: wooden floor deck, side waist panels, open central boarding doors
         box(car, 0x4b3524, 0, 0.94, 0, 2.86, 0.08, 8.8) // wooden floorboard deck (top y=0.98)
@@ -552,37 +470,13 @@ export class PassengerTrainSystem {
     const speedMps = this.speed * this.length
     this._wheelPhase += speedMps * dt
 
-    // Rotate flanged wheels cleanly with travel distance (local -Z is forward -> negative X rotation)
+    // Rotate passenger coach wheels cleanly with travel distance
     for (const w of this._wheelGroups) {
       w.obj.rotation.x = -this._wheelPhase / w.radius
     }
 
-    // Orbit locomotive driving side-rods & reciprocate steam cylinder pistons
-    for (const sr of this._sideRods) {
-      const a = this._wheelPhase / 0.44 + sr.phaseOffset
-      sr.obj.position.y = sr.baseY + Math.sin(a) * sr.radius
-      sr.obj.position.z = sr.baseZ + Math.cos(a) * sr.radius
-    }
-    for (const ps of this._pistons) {
-      const a = this._wheelPhase / 0.44 + ps.phaseOffset
-      ps.obj.position.z = ps.baseZ + Math.cos(a) * ps.stroke
-    }
-
-    // Pulsing firebox glow (gentle breath while stopped, brighter blazing glow under load)
-    if (this._fireboxMat) {
-      const steamLoad = Math.min(1, speedMps / 16)
-      const flicker =
-        0.82 + 0.18 * Math.sin(this._animTime * 9.3) + 0.1 * Math.sin(this._animTime * 21.7)
-      this._fireboxMat.emissiveIntensity = (1.6 + 1.85 * steamLoad) * flicker
-    }
-
-    // Swinging brass bell during boarding & departure
-    if (this._bellPivot) {
-      const shouldRing = this.stopped && (this.stopTimer > STOP_DURATION - 4.5 || this.stopTimer < 3.5)
-      const targetAmp = shouldRing ? 0.46 : Math.min(0.08, speedMps * 0.004)
-      this._bellSwing += (targetAmp - this._bellSwing) * Math.min(1, dt * 4)
-      this._bellPivot.rotation.z = Math.sin(this._animTime * 8.2) * this._bellSwing
-    }
+    // Drive Silverton #100 locomotive wheels, slider-crank rods, swinging bell & firebox
+    this._loco?.updateGear(this._wheelPhase, dt, speedMps, this.stopped, this.stopTimer)
 
     // Spawn world-space coal smoke/steam puffs from smokestack
     const smokeRate = this.stopped ? 2.2 : 5.2 + (speedMps / 18) * 3.8
@@ -711,6 +605,8 @@ export class PassengerTrainSystem {
   }
 
   dispose() {
+    this._loco?.dispose?.()
+    this._loco = null
     for (const c of this.cars) c.removeFromParent()
     this.smokeGroup.removeFromParent()
     for (const m of this._ownedMaterials) m.dispose?.()
