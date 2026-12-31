@@ -15,57 +15,91 @@ const HUD_CSS = `
   position:fixed;
   top:256px;
   left:var(--pad,20px);
-  width:274px;
-  z-index:26;
-  padding:9px 11px 10px;
+  width:258px;
+  z-index:34;
+  padding:8px 10px 9px;
   border-radius:12px;
-  background:linear-gradient(155deg,rgba(14,22,34,.90),rgba(9,14,22,.92));
-  border:1px solid rgba(233,185,73,.52);
-  box-shadow:0 8px 24px rgba(0,0,0,.42);
+  background:linear-gradient(155deg,rgba(14,22,34,.92),rgba(9,14,22,.94));
+  border:1px solid rgba(233,185,73,.58);
+  box-shadow:0 8px 24px rgba(0,0,0,.44);
   color:#f4efe2;
   font:12px/1.3 Inter,system-ui,-apple-system,Segoe UI,sans-serif;
   backdrop-filter:blur(7px);
   -webkit-backdrop-filter:blur(7px);
   pointer-events:auto;
 }
-.sk-army-hud[hidden]{display:none!important}
+.sk-army-hud[hidden],
+.sk-army-pill[hidden]{display:none!important}
+.sk-army-pill{
+  position:fixed;
+  top:256px;
+  left:var(--pad,20px);
+  z-index:34;
+  display:inline-flex;align-items:center;gap:6px;
+  min-height:34px;padding:5px 12px;
+  border-radius:999px;
+  background:rgba(12,20,32,.92);
+  border:1px solid rgba(233,185,73,.68);
+  box-shadow:0 6px 18px rgba(0,0,0,.42);
+  color:#ffe28a;
+  font:800 11.5px/1 Inter,system-ui,-apple-system,sans-serif;
+  letter-spacing:.3px;
+  cursor:pointer;touch-action:manipulation;pointer-events:auto;
+  white-space:nowrap;
+}
+.sk-army-pill:active{background:rgba(233,185,73,.25)}
 .sk-army-top{
   display:flex;align-items:center;justify-content:space-between;gap:6px;
-  margin-bottom:6px;
+  margin-bottom:5px;
+}
+.sk-army-title-wrap{
+  display:flex;align-items:center;gap:5px;min-width:0;
 }
 .sk-army-count{
-  font-weight:800;font-size:12px;letter-spacing:.35px;color:#ffd97d;
+  font-weight:800;font-size:11.5px;letter-spacing:.3px;color:#ffd97d;white-space:nowrap;
 }
 .sk-army-vet{
-  font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;
+  font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:999px;
   background:rgba(255,210,77,.18);border:1px solid rgba(255,210,77,.65);
   color:#ffe999;white-space:nowrap;
 }
 .sk-army-vet[hidden]{display:none}
+.sk-army-hide{
+  flex:none;width:28px;height:28px;min-width:28px;min-height:28px;
+  border-radius:50%;padding:0;
+  border:1px solid rgba(255,244,205,.38);
+  background:rgba(8,16,26,.78);
+  color:#ffeab3;font:700 16px/1 Inter,system-ui,sans-serif;
+  cursor:pointer;touch-action:manipulation;
+}
+.sk-army-hide:hover,.sk-army-hide:active{
+  border-color:#ffd05d;background:rgba(233,185,73,.24);color:#ffd05d;
+}
 .sk-army-chips{
-  display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px;
+  display:flex;gap:4px;flex-wrap:nowrap;margin-bottom:6px;
 }
 .sk-army-chip{
-  flex:1 1 auto;text-align:center;
-  padding:3px 6px;border-radius:7px;
+  flex:1 1 0;text-align:center;
+  padding:2px 4px;border-radius:6px;
   background:rgba(255,255,255,.06);
   border:1px solid rgba(255,255,255,.12);
-  font-size:11px;font-weight:600;color:#dce3f0;white-space:nowrap;
+  font-size:10.5px;font-weight:600;color:#dce3f0;white-space:nowrap;
 }
 .sk-army-cmds{
-  display:grid;grid-template-columns:repeat(3,1fr);gap:5px;
+  display:grid;grid-template-columns:repeat(3,1fr);gap:4px;
 }
 .sk-army-cmd{
-  min-height:30px;padding:4px 4px;border-radius:7px;
+  min-height:28px;padding:3px 3px;border-radius:7px;
   border:1px solid rgba(255,255,255,.18);
   background:rgba(255,255,255,.06);
-  color:#e4e9f5;font:700 10.5px/1.15 Inter,system-ui,sans-serif;
+  color:#e4e9f5;font:700 10px/1.1 Inter,system-ui,sans-serif;
   cursor:pointer;touch-action:manipulation;
   transition:background .12s,border-color .12s,color .12s;
+  white-space:nowrap;
 }
 .sk-army-cmd kbd{
-  display:inline-block;padding:0 4px;margin-right:2px;border-radius:3px;
-  background:rgba(0,0,0,.38);color:#ffd97d;font:700 9.5px/1.3 monospace;
+  display:inline-block;padding:0 3px;margin-right:2px;border-radius:3px;
+  background:rgba(0,0,0,.38);color:#ffd97d;font:700 9px/1.3 monospace;
 }
 .sk-army-cmd:hover{background:rgba(255,255,255,.14)}
 .sk-army-cmd.active{
@@ -80,7 +114,7 @@ const HUD_CSS = `
   position:fixed;
   top:18px;left:50%;transform:translateX(-50%);
   width:min(460px,calc(100vw - 28px));
-  z-index:28;
+  z-index:35;
   padding:8px 14px 10px;
   border-radius:12px;
   background:linear-gradient(180deg,rgba(28,12,18,.94),rgba(14,8,12,.94));
@@ -115,79 +149,90 @@ const HUD_CSS = `
   margin-top:4px;text-align:right;font-size:10.5px;font-weight:700;color:#ffd8bf;
 }
 
-/* RPG Soldier Recruitment Modal */
+/* RPG Soldier Recruitment Modal — Flex Column with Pinned Action Footer (never clips on landscape phones!) */
 .sk-recruit-backdrop{
-  position:fixed;inset:0;z-index:80;
+  position:fixed;inset:0;z-index:95;
   display:flex;align-items:center;justify-content:center;
-  background:rgba(5,9,16,.72);
+  background:rgba(5,9,16,.76);
   backdrop-filter:blur(7px);
   -webkit-backdrop-filter:blur(7px);
-  padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));
-  font:13.5px/1.4 Inter,system-ui,-apple-system,Segoe UI,sans-serif;
+  padding:max(8px,env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) max(8px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));
+  font:13px/1.35 Inter,system-ui,-apple-system,Segoe UI,sans-serif;
   color:#f4efe2;
   pointer-events:auto;
 }
 .sk-recruit-backdrop[hidden]{display:none!important}
 .sk-recruit-card{
-  width:min(460px,100%);
-  max-height:92vh;
-  overflow-y:auto;
-  background:linear-gradient(165deg,rgba(18,26,40,.97),rgba(10,14,22,.98));
-  border:1.5px solid rgba(233,185,73,.78);
-  border-radius:16px;
-  box-shadow:0 20px 50px rgba(0,0,0,.68),0 0 24px rgba(233,185,73,.14);
-  padding:16px;
+  width:min(480px,100%);
+  max-height:calc(100dvh - max(16px, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)));
+  display:flex;flex-direction:column;overflow:hidden;
+  background:linear-gradient(165deg,rgba(18,26,40,.98),rgba(10,14,22,.99));
+  border:1.5px solid rgba(233,185,73,.82);
+  border-radius:14px;
+  box-shadow:0 20px 50px rgba(0,0,0,.72),0 0 24px rgba(233,185,73,.14);
 }
 .sk-recruit-head{
-  display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
-  padding-bottom:11px;border-bottom:1px solid rgba(233,185,73,.28);
+  flex:0 0 auto;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:10px 14px 8px;
+  border-bottom:1px solid rgba(233,185,73,.28);
 }
-.sk-recruit-head h2{margin:0;font-size:18px;color:#ffe08a}
-.sk-recruit-head small{display:block;font-size:11.5px;color:#aab6cc;letter-spacing:.3px;margin-top:2px}
+.sk-recruit-head h2{margin:0;font-size:17px;color:#ffe08a;line-height:1.15}
+.sk-recruit-head small{display:block;font-size:11px;color:#aab6cc;letter-spacing:.3px;margin-top:2px}
 .sk-recruit-x{
-  min-width:36px;min-height:36px;border-radius:9px;
-  border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);
-  color:#f4efe2;font-size:18px;line-height:1;cursor:pointer;touch-action:manipulation;
+  flex:none;width:36px;height:36px;min-width:36px;min-height:36px;border-radius:9px;
+  border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.08);
+  color:#f4efe2;font-size:19px;line-height:1;cursor:pointer;touch-action:manipulation;
+}
+.sk-recruit-body{
+  flex:1 1 auto;min-height:0;overflow-y:auto;
+  padding:9px 14px 8px;
 }
 .sk-recruit-classes{
-  display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:13px 0;
+  display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;
 }
 .sk-recruit-cls{
-  padding:9px 6px;border-radius:10px;text-align:center;
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  padding:7px 5px;border-radius:9px;text-align:center;
   border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);
-  color:#d9e0ef;font:700 11.5px/1.25 Inter,system-ui,sans-serif;
-  cursor:pointer;touch-action:manipulation;
+  color:#d9e0ef;font:700 11px/1.15 Inter,system-ui,sans-serif;
+  cursor:pointer;touch-action:manipulation;white-space:nowrap;
 }
 .sk-recruit-cls.active{
-  border-color:#ffd05d;background:rgba(233,185,73,.22);color:#fff0bd;
+  border-color:#ffd05d;background:rgba(233,185,73,.24);color:#fff0bd;
 }
 .sk-recruit-desc{
-  font-size:12px;color:#c2cde0;margin:0 0 11px;
+  font-size:11.5px;color:#c2cde0;margin:0 0 8px;
 }
 .sk-recruit-stats{
-  display:flex;flex-direction:column;gap:7px;margin-bottom:12px;
-  padding:10px 12px;border-radius:10px;
+  display:flex;flex-direction:column;gap:5px;margin-bottom:8px;
+  padding:8px 10px;border-radius:9px;
   background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.1);
 }
-.sk-stat-row{display:flex;align-items:center;gap:8px;font-size:11.5px}
-.sk-stat-row span{width:54px;font-weight:700;color:#b8c4d9}
-.sk-stat-bar{flex:1;height:7px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}
+.sk-stat-row{display:flex;align-items:center;gap:8px;font-size:11px}
+.sk-stat-row span{width:46px;font-weight:700;color:#b8c4d9;flex:none}
+.sk-stat-bar{flex:1;height:6px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}
 .sk-stat-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#e9b949,#ffd97d)}
 .sk-stat-bar.hp i{background:linear-gradient(90deg,#22c55e,#86efac)}
 .sk-stat-bar.spd i{background:linear-gradient(90deg,#38bdf8,#93c5fd)}
-.sk-stat-val{width:46px;text-align:right;font-weight:700;color:#f4efe2}
+.sk-stat-val{min-width:62px;text-align:right;font-weight:700;color:#f4efe2;white-space:nowrap;flex:none}
 .sk-recruit-special{
-  font-size:11.5px;font-weight:600;color:#ffd97d;
-  padding:6px 10px;border-radius:8px;
+  font-size:11px;font-weight:600;color:#ffd97d;
+  padding:5px 9px;border-radius:7px;
   background:rgba(233,185,73,.1);border:1px solid rgba(233,185,73,.28);
-  margin-bottom:12px;
+}
+.sk-recruit-footer{
+  flex:0 0 auto;
+  padding:8px 14px 10px;
+  border-top:1px solid rgba(255,255,255,.1);
+  background:rgba(9,13,21,.96);
 }
 .sk-recruit-meta{
   display:flex;align-items:center;justify-content:space-between;gap:8px;
-  margin-bottom:12px;font-size:12.5px;
+  margin-bottom:7px;font-size:12px;
 }
 .sk-recruit-cost{
-  font-weight:800;padding:4px 10px;border-radius:999px;
+  font-weight:800;padding:3px 9px;border-radius:999px;
   background:rgba(233,185,73,.18);border:1px solid rgba(233,185,73,.65);color:#ffe494;
 }
 .sk-recruit-cost.free{
@@ -195,7 +240,7 @@ const HUD_CSS = `
 }
 .sk-recruit-actions{display:flex;gap:8px}
 .sk-recruit-btn{
-  flex:1;min-height:44px;border-radius:10px;font:800 13.5px/1 Inter,system-ui,sans-serif;
+  flex:1;min-height:40px;border-radius:9px;font:800 13px/1 Inter,system-ui,sans-serif;
   cursor:pointer;touch-action:manipulation;border:1px solid transparent;
 }
 .sk-recruit-btn.primary{
@@ -207,42 +252,68 @@ const HUD_CSS = `
   border-color:rgba(255,255,255,.22);color:#cbd5e1;
 }
 .sk-recruit-btn.cancel{
-  flex:0 0 100px;background:rgba(255,255,255,.08);
+  flex:0 0 92px;background:rgba(255,255,255,.08);
   border-color:rgba(255,255,255,.22);color:#e2e8f0;
 }
 
 /* Hide completely when Tactical Map / any panel is open */
 body.panel-open .sk-army-hud,
+body.panel-open .sk-army-pill,
 body.panel-open .sk-dragon-boss,
 body.panel-open .sk-recruit-backdrop{
   display:none!important;
 }
 
-/* Mobile-friendly: ZERO backdrop-filter blur + compact sizing */
+/* Mobile-friendly: ZERO backdrop-filter blur + compact sizing above joystick */
 @media (pointer:coarse),(max-width:900px){
   .sk-army-hud,
+  .sk-army-pill,
   .sk-recruit-backdrop{
     backdrop-filter:none!important;
     -webkit-backdrop-filter:none!important;
   }
   .sk-army-hud{
-    top:auto;
-    bottom:136px;
+    top:calc(max(10px,env(safe-area-inset-top,0px)) + 112px);
     left:max(10px,env(safe-area-inset-left,0px));
-    width:228px;
-    padding:7px 8px;
+    width:214px;
+    padding:6px 8px 7px;
   }
-  .sk-army-cmd{min-height:32px;font-size:10px}
+  .sk-army-pill{
+    top:calc(max(10px,env(safe-area-inset-top,0px)) + 112px);
+    left:max(10px,env(safe-area-inset-left,0px));
+    min-height:30px;padding:4px 10px;font-size:11px;
+  }
+  .sk-army-count{font-size:11px}
+  .sk-army-hide{width:26px;height:26px;min-width:26px;min-height:26px;font-size:15px}
+  .sk-army-cmd{min-height:28px;font-size:9.5px;padding:2px}
   .sk-army-cmd kbd{display:none}
+}
+@media (max-height:520px){
+  .sk-recruit-card{width:min(540px,100%);border-radius:12px}
+  .sk-recruit-head{padding:7px 12px 6px}
+  .sk-recruit-head h2{font-size:15.5px}
+  .sk-recruit-body{padding:7px 12px 6px}
+  .sk-recruit-classes{margin-bottom:6px;gap:5px}
+  .sk-recruit-cls{padding:5px 4px;font-size:10.5px}
+  .sk-recruit-desc{font-size:11px;margin:0 0 6px}
+  .sk-recruit-stats{padding:6px 9px;gap:4px;margin-bottom:6px}
+  .sk-recruit-special{padding:4px 8px;font-size:10.5px}
+  .sk-recruit-footer{padding:6px 12px 8px}
+  .sk-recruit-meta{margin-bottom:5px;font-size:11.5px}
+  .sk-recruit-btn{min-height:36px;font-size:12.5px}
 }
 body.mobile-hud .sk-army-hud,
 body.touch .sk-army-hud,
+body.mobile-hud .sk-army-pill,
+body.touch .sk-army-pill,
 body.mobile-hud .sk-recruit-backdrop,
 body.touch .sk-recruit-backdrop{
   backdrop-filter:none!important;
   -webkit-backdrop-filter:none!important;
 }
 `
+
+const ARMY_HUD_HIDE_KEY = 'skylance_army_hud_hidden'
 
 function stopEvt(e) {
   e.stopPropagation()
@@ -257,6 +328,10 @@ export class GameHUD {
     this._pendingInfo = null
     this._modalOpen = false
     this._disposed = false
+    this._armyHidden = false
+    try {
+      this._armyHidden = globalThis.localStorage?.getItem(ARMY_HUD_HIDE_KEY) === '1'
+    } catch {}
 
     if (typeof globalThis.document === 'undefined') {
       this._headless = true
@@ -291,6 +366,45 @@ export class GameHUD {
     el.addEventListener('click', stopEvt)
   }
 
+  _setArmyHidden(hidden) {
+    this._armyHidden = !!hidden
+    try {
+      globalThis.localStorage?.setItem(ARMY_HUD_HIDE_KEY, this._armyHidden ? '1' : '0')
+    } catch {}
+    this.update()
+  }
+
+  _bindTap(el, handler) {
+    if (!el) return
+    let armed = false
+    let lastAt = 0
+    const fire = (e) => {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+      if (now - lastAt < 300) return
+      lastAt = now
+      handler(e)
+    }
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      e.preventDefault()
+      e.stopPropagation()
+      armed = true
+    })
+    el.addEventListener('pointercancel', () => { armed = false })
+    el.addEventListener('pointerup', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      if (!armed) return
+      armed = false
+      fire(e)
+    })
+    el.addEventListener('click', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      fire(e)
+    })
+  }
+
   _buildSquadBar() {
     const bar = document.createElement('section')
     bar.className = 'sk-army-hud'
@@ -298,8 +412,11 @@ export class GameHUD {
     bar.setAttribute('aria-label', 'Frontier Army Squad')
     bar.innerHTML = `
       <div class="sk-army-top">
-        <span class="sk-army-count">Army: 0 / ${MAX_ARMY_SIZE} Soldiers</span>
-        <span class="sk-army-vet" hidden>★ 0 Vet</span>
+        <div class="sk-army-title-wrap">
+          <span class="sk-army-count">Army: 0 / ${MAX_ARMY_SIZE}</span>
+          <span class="sk-army-vet" hidden>★ 0</span>
+        </div>
+        <button type="button" class="sk-army-hide" aria-label="Hide Army Bar" title="Hide Army Bar">−</button>
       </div>
       <div class="sk-army-chips">
         <span class="sk-army-chip" data-chip="shield">🛡 0</span>
@@ -313,16 +430,25 @@ export class GameHUD {
       </div>
     `
     this._guardPointer(bar)
+    this._bindTap(bar.querySelector('.sk-army-hide'), () => this._setArmyHidden(true))
     bar.querySelectorAll('.sk-army-cmd').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault()
-        e.stopPropagation()
+      this._bindTap(btn, () => {
         const cmd = btn.dataset.cmd
         this.armySystem?.setCommand?.(cmd, this.game)
         this.update(this.armySystem?.getSquadStats?.(), this.armySystem?.getActiveBoss?.())
       })
     })
+    const pill = document.createElement('button')
+    pill.type = 'button'
+    pill.className = 'sk-army-pill'
+    pill.hidden = true
+    pill.setAttribute('aria-label', 'Show Army Bar')
+    pill.textContent = `🛡 Army 0/${MAX_ARMY_SIZE} ▾`
+    this._guardPointer(pill)
+    this._bindTap(pill, () => this._setArmyHidden(false))
+
     this.squadEl = bar
+    this.squadPillEl = pill
     this._countEl = bar.querySelector('.sk-army-count')
     this._vetEl = bar.querySelector('.sk-army-vet')
     this._chipShield = bar.querySelector('[data-chip="shield"]')
@@ -330,6 +456,7 @@ export class GameHUD {
     this._chipCavalry = bar.querySelector('[data-chip="cavalry"]')
     this._cmdBtns = [...bar.querySelectorAll('.sk-army-cmd')]
     this.parent.appendChild(bar)
+    this.parent.appendChild(pill)
   }
 
   _buildBossBar() {
@@ -450,30 +577,34 @@ export class GameHUD {
           </div>
           <button type="button" class="sk-recruit-x" data-action="close" aria-label="Close">&times;</button>
         </div>
-        <div class="sk-recruit-classes">
-          ${Object.values(SOLDIER_CLASSES).map((c) => `
-            <button type="button" class="sk-recruit-cls ${c.id === spec.id ? 'active' : ''}" data-class="${c.id}">
-              <div>${c.icon}</div>
-              <div>${c.name}</div>
+        <div class="sk-recruit-body">
+          <div class="sk-recruit-classes">
+            ${Object.values(SOLDIER_CLASSES).map((c) => `
+              <button type="button" class="sk-recruit-cls ${c.id === spec.id ? 'active' : ''}" data-class="${c.id}">
+                <span>${c.icon}</span>
+                <span>${c.name}</span>
+              </button>
+            `).join('')}
+          </div>
+          <p class="sk-recruit-desc">${spec.desc}</p>
+          <div class="sk-recruit-stats">
+            <div class="sk-stat-row"><span>HP</span><div class="sk-stat-bar hp"><i style="width:${hpPct}%"></i></div><b class="sk-stat-val">${spec.hp}</b></div>
+            <div class="sk-stat-row"><span>DMG</span><div class="sk-stat-bar"><i style="width:${dmgPct}%"></i></div><b class="sk-stat-val">${spec.dmg}</b></div>
+            <div class="sk-stat-row"><span>SPEED</span><div class="sk-stat-bar spd"><i style="width:${spdPct}%"></i></div><b class="sk-stat-val">${spec.speed} m/s</b></div>
+          </div>
+          <div class="sk-recruit-special">★ ${spec.special}</div>
+        </div>
+        <div class="sk-recruit-footer">
+          <div class="sk-recruit-meta">
+            <span>Your Gold: <b>${gold}g</b></span>
+            <span class="sk-recruit-cost ${cost === 0 ? 'free' : ''}">${cost === 0 ? 'FREE' : `${cost} Gold`}</span>
+          </div>
+          <div class="sk-recruit-actions">
+            <button type="button" class="sk-recruit-btn cancel" data-action="close">Close</button>
+            <button type="button" class="sk-recruit-btn primary" data-action="recruit" ${canRecruit ? '' : 'disabled'}>
+              ${full ? 'Army Full (20/20)' : !canAfford ? `Need ${cost} Gold` : `Recruit (${cost === 0 ? 'FREE' : `${cost}g`})`}
             </button>
-          `).join('')}
-        </div>
-        <p class="sk-recruit-desc">${spec.desc}</p>
-        <div class="sk-recruit-stats">
-          <div class="sk-stat-row"><span>HP</span><div class="sk-stat-bar hp"><i style="width:${hpPct}%"></i></div><b class="sk-stat-val">${spec.hp}</b></div>
-          <div class="sk-stat-row"><span>DMG</span><div class="sk-stat-bar"><i style="width:${dmgPct}%"></i></div><b class="sk-stat-val">${spec.dmg}</b></div>
-          <div class="sk-stat-row"><span>SPEED</span><div class="sk-stat-bar spd"><i style="width:${spdPct}%"></i></div><b class="sk-stat-val">${spec.speed} m/s</b></div>
-        </div>
-        <div class="sk-recruit-special">★ ${spec.special}</div>
-        <div class="sk-recruit-meta">
-          <span>Your Gold: <b>${gold}g</b></span>
-          <span class="sk-recruit-cost ${cost === 0 ? 'free' : ''}">${cost === 0 ? 'FREE' : `${cost} Gold`}</span>
-        </div>
-        <div class="sk-recruit-actions">
-          <button type="button" class="sk-recruit-btn cancel" data-action="close">Close</button>
-          <button type="button" class="sk-recruit-btn primary" data-action="recruit" ${canRecruit ? '' : 'disabled'}>
-            ${full ? 'Army Full (20/20)' : !canAfford ? `Need ${cost} Gold` : `Recruit (${cost === 0 ? 'FREE' : `${cost}g`})`}
-          </button>
+          </div>
         </div>
       </div>
     `
@@ -482,25 +613,18 @@ export class GameHUD {
     this._guardPointer(card)
 
     this.modalEl.querySelectorAll('[data-class]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault()
-        e.stopPropagation()
+      this._bindTap(btn, () => {
         this._selectedClass = btn.dataset.class
         this._renderRecruitCard()
       })
     })
     this.modalEl.querySelectorAll('[data-action="close"]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        this.closeRecruitModal()
-      })
+      this._bindTap(btn, () => this.closeRecruitModal())
     })
     const recruitBtn = this.modalEl.querySelector('[data-action="recruit"]')
     if (recruitBtn) {
-      recruitBtn.addEventListener('click', (e) => {
-        e.preventDefault()
-        e.stopPropagation()
+      this._bindTap(recruitBtn, () => {
+        if (recruitBtn.disabled) return
         const res = this.armySystem?.recruitSoldier?.(this._selectedClass, this.game, this._pendingSoldier)
         if (res?.ok) {
           this.closeRecruitModal()
@@ -521,20 +645,32 @@ export class GameHUD {
 
     if (s.total <= 0) {
       this.squadEl.hidden = true
+      if (this.squadPillEl) this.squadPillEl.hidden = true
     } else {
-      this.squadEl.hidden = false
-      this._countEl.textContent = `Army: ${s.alive ?? s.total} / ${s.max ?? MAX_ARMY_SIZE} Soldiers`
-      if (s.veterans > 0) {
-        this._vetEl.hidden = false
-        this._vetEl.textContent = `★ ${s.veterans} Veteran`
+      const alive = s.alive ?? s.total
+      const max = s.max ?? MAX_ARMY_SIZE
+      if (this._armyHidden) {
+        this.squadEl.hidden = true
+        if (this.squadPillEl) {
+          this.squadPillEl.hidden = false
+          this.squadPillEl.textContent = `🛡 Army ${alive}/${max} ▾`
+        }
       } else {
-        this._vetEl.hidden = true
-      }
-      this._chipShield.textContent = `🛡 ${s.shield}`
-      this._chipArcher.textContent = `🏹 ${s.archer}`
-      this._chipCavalry.textContent = `🐴 ${s.cavalry}`
-      for (const btn of this._cmdBtns) {
-        btn.classList.toggle('active', btn.dataset.cmd === s.command)
+        this.squadEl.hidden = false
+        if (this.squadPillEl) this.squadPillEl.hidden = true
+        this._countEl.textContent = `Army: ${alive} / ${max}`
+        if (s.veterans > 0) {
+          this._vetEl.hidden = false
+          this._vetEl.textContent = `★ ${s.veterans}`
+        } else {
+          this._vetEl.hidden = true
+        }
+        this._chipShield.textContent = `🛡 ${s.shield}`
+        this._chipArcher.textContent = `🏹 ${s.archer}`
+        this._chipCavalry.textContent = `🐴 ${s.cavalry}`
+        for (const btn of this._cmdBtns) {
+          btn.classList.toggle('active', btn.dataset.cmd === s.command)
+        }
       }
     }
 
@@ -555,6 +691,7 @@ export class GameHUD {
     if (this._headless) return
     globalThis.window?.removeEventListener?.('keydown', this._onKeyDown)
     this.squadEl?.remove?.()
+    this.squadPillEl?.remove?.()
     this.bossEl?.remove?.()
     this.modalEl?.remove?.()
   }

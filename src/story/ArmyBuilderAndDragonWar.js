@@ -380,9 +380,9 @@ function buildClassVisuals(classId, envMap, rank = 'Rookie') {
     horse.add(body, blanket, neck, hHead, tail)
     container.add(horse)
 
-    const lance = new T.Mesh(new T.ConeGeometry(0.05, 2.8, 6), armorMat)
-    lance.rotation.x = Math.PI * 0.48
-    lance.position.set(0.06, -0.1, 1.1)
+    const lance = new T.Mesh(new T.ConeGeometry(0.045, 2.2, 6), armorMat)
+    lance.rotation.x = Math.PI * 0.14
+    lance.position.set(0.14, 0.72, 0.28)
     if (rig.armR) rig.armR.add(lance)
 
     rig.root.position.set(0, 0.88, -0.1)
@@ -1684,13 +1684,13 @@ export class ArmyBuilderAndDragonWar {
         u.yaw = Math.atan2(fx, fz)
         target = threat
       } else if (pPos) {
-        // FOLLOW wedge/column formation behind Kestrel
+        // FOLLOW wide V-formation flanking Kestrel (keeps center camera sightline clear)
         const row = Math.floor(i / 2) + 1
         const side = i % 2 === 0 ? -1 : 1
-        const backX = sinY * (row * 2.25 + 1.4)
-        const backZ = cosY * (row * 2.25 + 1.4)
-        const latX = cosY * side * (1.2 + row * 0.6)
-        const latZ = -sinY * side * (1.2 + row * 0.6)
+        const backX = sinY * (row * 2.6 + 2.8)
+        const backZ = cosY * (row * 2.6 + 2.8)
+        const latX = cosY * side * (2.4 + row * 0.9)
+        const latZ = -sinY * side * (2.4 + row * 0.9)
         gx = pPos.x + backX + latX
         gz = pPos.z + backZ + latZ
         const dx = gx - u.x, dz = gz - u.z
