@@ -247,12 +247,15 @@ export function materialController(renderer, scene, maxAnisotropy = 8) {
         if (!maps.has(id))
           maps.set(id, packedTextures(kind, profile.texture, format, repeat, maxAnisotropy))
         const { map, orm, normalMap } = maps.get(id)
+        const hadMap = !!src.map, hadNormal = !!src.normalMap, hadOrm = !!src.roughnessMap, hadMetal = !!src.metalnessMap
         src.map = map
         src.normalMap = normalMap || null
         src.aoMap = src.roughnessMap = orm || null
         if (src.isMeshPhysicalMaterial) src.thicknessMap = orm || null
         if (kind === 'metal') src.metalnessMap = orm || null
-        src.needsUpdate = true
+        if (hadMap !== !!src.map || hadNormal !== !!src.normalMap || hadOrm !== !!src.roughnessMap || hadMetal !== !!src.metalnessMap) {
+          src.needsUpdate = true
+        }
         if (variants.has(src)) variants.get(src).map = map
         seen.add(src)
       }

@@ -1,4 +1,4 @@
-const CACHE = 'skylance-pwa-v51'
+const CACHE = 'skylance-pwa-v52'
 const CORE_ASSETS = [
   './',
   './index.html',

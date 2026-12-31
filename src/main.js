@@ -745,6 +745,7 @@ async function main() {
     decals.update(dt)
     water(renderer, camera, game.pos, tier)
     settings.isMobile = !!game.graphics.isMobile
+    settings.forceUltra = !!game.graphics.explicitUltra
     if (renderer.shadowMap.enabled && frameCount % 3 === 0) {
       const sdx = game.pos.x - (game._lastShadowX ?? 1e9)
       const sdz = game.pos.z - (game._lastShadowZ ?? 1e9)

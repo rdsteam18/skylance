@@ -600,6 +600,7 @@ function buildObsidianDragon() {
 
 export class ArmyBuilderAndDragonWar {
   army = []
+  returningUnits = []
   brutes = []
   dragon = null
   command = 'FOLLOW'
@@ -886,6 +887,9 @@ export class ArmyBuilderAndDragonWar {
           rank: u.rank,
           hp: u.hp,
           maxHp: u.maxHp,
+          homeX: u.homeX,
+          homeZ: u.homeZ,
+          garrison: u.garrison || '',
         })),
       }
       st.setItem(SAVE_KEY, JSON.stringify(payload))
@@ -919,6 +923,9 @@ export class ArmyBuilderAndDragonWar {
             rank,
             x: px + offX,
             z: pz + offZ,
+            homeX: Number.isFinite(item?.homeX) ? item.homeX : FIRSTIA_RESPAWN.x + offX,
+            homeZ: Number.isFinite(item?.homeZ) ? item.homeZ : FIRSTIA_RESPAWN.z + offZ,
+            garrison: item?.garrison || '',
           })
         }
         this._restored = true
@@ -926,7 +933,7 @@ export class ArmyBuilderAndDragonWar {
     } catch {}
   }
 
-  _createUnit({ id, name, title, classId, rank = 'Rookie', x, z }) {
+  _createUnit({ id, name, title, classId, rank = 'Rookie', x, z, homeX = null, homeZ = null, garrison = '', sourceSoldier = null }) {
     const spec = SOLDIER_CLASSES[classId] || SOLDIER_CLASSES.shield
     const isVet = rank === 'Veteran'
     const maxHp = Math.round(spec.hp * (isVet ? 1.3 : 1.0))
@@ -953,10 +960,16 @@ export class ArmyBuilderAndDragonWar {
       x,
       y,
       z,
+      homeX: Number.isFinite(homeX) ? homeX : x,
+      homeZ: Number.isFinite(homeZ) ? homeZ : z,
+      garrison,
+      sourceSoldier,
       yaw: 0,
       alive: true,
       retreating: false,
       fleeTarget: null,
+      returning: false,
+      returnTimer: 0,
       phase: Math.random() * Math.PI * 2,
       ...visuals,
     }
@@ -1087,6 +1100,10 @@ export class ArmyBuilderAndDragonWar {
       rank: 'Rookie',
       x: sx,
       z: sz,
+      homeX: sourceSoldier?.homeX ?? sx,
+      homeZ: sourceSoldier?.homeZ ?? sz,
+      garrison: sourceSoldier?.garrison || '',
+      sourceSoldier,
     })
 
     this._spawnSpark(sx, unit.y, sz, 0xffd24d, 0.5, 5.5)
@@ -1377,6 +1394,63 @@ export class ArmyBuilderAndDragonWar {
     return hits
   }
 
+  _restoreSourceSoldier(unit, promoteVeteran = false) {
+    let s = unit?.sourceSoldier || null
+    if (!s && unit?.name && this.game) {
+      const pools = [this.game.armyPatrol?.soldiers, this.game.crowd]
+      for (const pool of pools) {
+        if (!Array.isArray(pool)) continue
+        const found = pool.find((g) => g?.recruited && g.name === unit.name)
+        if (found) { s = found; break }
+      }
+    }
+    if (s) {
+      s.recruited = false
+      if (s.root) s.root.visible = true
+      if (promoteVeteran && typeof s.setVeteran === 'function') s.setVeteran(true)
+    }
+  }
+
+  _finalizeReturningUnit(unit) {
+    if (!unit) return
+    this._restoreSourceSoldier(unit, unit.rank === 'Veteran')
+    if (unit.root) disposeObject(unit.root)
+  }
+
+  _dismissArmyToHome(reason = 'victory', game = this.game) {
+    const promoteVeteran = reason === 'victory'
+    for (const u of this.army) {
+      if (!u) continue
+      if (u.alive) {
+        u.retreating = false
+        u.fleeTarget = null
+        u.returning = true
+        u.returnTimer = 14.0
+        u.homeTarget = {
+          x: Number.isFinite(u.homeX) ? u.homeX : FIRSTIA_RESPAWN.x,
+          z: Number.isFinite(u.homeZ) ? u.homeZ : FIRSTIA_RESPAWN.z,
+        }
+        this.returningUnits.push(u)
+      } else {
+        // Fallen soldiers eventually regroup back at their garrison post after the battle ends
+        this._restoreSourceSoldier(u, false)
+        if (u.root) disposeObject(u.root)
+      }
+    }
+    this.army.length = 0
+    this.command = 'FOLLOW'
+    this._save()
+    this._syncHUD(game)
+  }
+
+  dismissArmy(game = this.game) {
+    if (!this.army.length) return 0
+    const count = this.army.length
+    this._dismissArmyToHome('dismissed', game)
+    game?.say?.(`${count} soldiers dismissed and marching back to their garrisons.`, 4.0)
+    return count
+  }
+
   _checkVictory(game = this.game) {
     if (!this.warActive || !this.dragonSpawned) return false
     if (this.dragon?.alive) return false
@@ -1399,7 +1473,7 @@ export class ArmyBuilderAndDragonWar {
       }
     }
 
-    // Promote all surviving soldiers to Veteran rank (+30% HP, golden plume tint!)
+    // Promote all surviving soldiers to Veteran rank, then send them marching back to their home posts!
     let promoted = 0
     for (const u of this.army) {
       if (u.alive) {
@@ -1410,9 +1484,8 @@ export class ArmyBuilderAndDragonWar {
       }
     }
 
-    this._save()
-    this._syncHUD(game)
-    const msg = `DRAGON SLAIN! +1,000 Gold, +50 Vorpal Shards, Dragon Scale (+25 HP / +8 DMG) & ${promoted} soldiers promoted to Veteran!`
+    this._dismissArmyToHome('victory', game)
+    const msg = `DRAGON SLAIN! +1,000 Gold, +50 Vorpal Shards, Dragon Scale (+25 HP / +8 DMG)! ${promoted} Veteran soldiers march back to their posts!`
     this.lastBanner = msg
     game?.say?.(msg, 7.5)
     game?.save?.()
@@ -1443,27 +1516,14 @@ export class ArmyBuilderAndDragonWar {
       game.hp = fullHp
     }
 
-    // Preserve respawnable army state cleanly at Firstia Outpost
-    for (let i = 0; i < this.army.length; i++) {
-      const u = this.army[i]
-      u.alive = true
-      u.retreating = false
-      u.fleeTarget = null
-      u.hp = u.maxHp
-      u.x = FIRSTIA_RESPAWN.x + ((i % 4) - 1.5) * 2.2
-      u.z = FIRSTIA_RESPAWN.z - 3.5 - Math.floor(i / 4) * 2.2
-      u.y = safeGroundY(u.x, u.z, ry)
-      u.root.position.set(u.x, u.y, u.z)
-      u.root.visible = true
-    }
+    // Release soldiers cleanly back to their home garrisons after defeat
+    this._dismissArmyToHome('defeat', game)
 
     const msg = reason === 'army_wiped'
-      ? 'Army wiped! Regroup at Firstia Outpost.'
-      : 'You fell in battle! Regroup at Firstia Outpost.'
+      ? 'Army wiped! Surviving guards return to their posts. Regroup at Firstia Outpost.'
+      : 'You fell in battle! Your army returns to their posts. Regroup at Firstia Outpost.'
     this.lastBanner = msg
     game?.say?.(msg, 5.5)
-    this._save()
-    this._syncHUD(game)
     return true
   }
 
@@ -1740,6 +1800,40 @@ export class ArmyBuilderAndDragonWar {
       }
     }
 
+    // Update post-battle returning soldiers marching back to their home village/castle posts
+    if (this.returningUnits.length > 0) {
+      for (let i = this.returningUnits.length - 1; i >= 0; i--) {
+        const u = this.returningUnits[i]
+        u.returnTimer -= step
+        const tx = u.homeTarget?.x ?? u.homeX ?? FIRSTIA_RESPAWN.x
+        const tz = u.homeTarget?.z ?? u.homeZ ?? FIRSTIA_RESPAWN.z
+        const dx = tx - u.x
+        const dz = tz - u.z
+        const dist = Math.hypot(dx, dz)
+        const distPlayer = pPos ? Math.hypot(pPos.x - u.x, pPos.z - u.z) : 0
+        if (dist <= 5.0 || u.returnTimer <= 0 || distPlayer > 110) {
+          this._finalizeReturningUnit(u)
+          this.returningUnits.splice(i, 1)
+          continue
+        }
+        const spd = u.classId === 'cavalry' ? Math.max(u.speed, 8.5) : u.speed * 1.15
+        u.x += (dx / dist) * spd * step
+        u.z += (dz / dist) * spd * step
+        u.y = safeGroundY(u.x, u.z, u.y)
+        u.yaw = Math.atan2(dx, dz)
+        u.root.position.set(u.x, u.y, u.z)
+        u.root.rotation.y = u.yaw
+        u.rig?.setAnim?.('march', time + u.phase)
+        if (u.horseLegs) {
+          const swing = Math.sin(time * 12 + u.phase) * 0.5
+          u.horseLegs[0].rotation.x = swing
+          u.horseLegs[1].rotation.x = -swing
+          u.horseLegs[2].rotation.x = -swing
+          u.horseLegs[3].rotation.x = swing
+        }
+      }
+    }
+
     if (!this.warActive) return
 
     // Update Wave 1 Abyssal Brutes
@@ -1936,6 +2030,8 @@ export class ArmyBuilderAndDragonWar {
   }
 
   dispose() {
+    for (const u of this.returningUnits) this._finalizeReturningUnit(u)
+    this.returningUnits.length = 0
     this._clearEnemies()
     disposeObject(this.portalRoot)
     disposeObject(this.armyRoot)

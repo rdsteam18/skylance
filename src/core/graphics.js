@@ -11,7 +11,7 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
  const camera=game.cam.camera,blocks=game.blocks,initialBlockCount=blocks.length
  const materials=materialController(renderer,scene,maxAnisotropy)
  const location=V(Infinity,0,0)
- let foliage,vegetationRoot,grass,matrices,colors,staticBatches=[],profile,treeBlocks=[]
+ let foliage,vegetationRoot,grass,matrices,colors,staticBatches=[],shadowCasters=[],profile,treeBlocks=[]
  const isMobileUA=typeof navigator!=='undefined'&&/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
  const isMobileInit=!!hardware?.mobile||isMobileUA||Math.min(innerWidth,innerHeight)<=600
  // Mobile strictly forbids dropping below 1.15x so visuals stay razor-sharp (zero blur)!
@@ -43,9 +43,12 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
    textures:renderer.info?.memory?.textures??0,
    programs:renderer.info?.programs?.length??0,
    trimLevel,
+   shadowCastersActive:shadowCasters.reduce((a,s)=>a+(s.mesh.castShadow?1:0),0),
+   shadowCastersTotal:shadowCasters.length,
   }),
  }
  const shadows=blobShadows(scene,game)
+ const _sPos=V()
  function resize(){
   const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
   camera.aspect=w/h
@@ -59,13 +62,37 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   drs.configure(profile,w,h,maxDpr)
   renderer.setSize(w,h,false)
  }
+ function rebuildShadowCasters(){
+  shadowCasters=[]
+  scene.updateMatrixWorld(true)
+  scene.traverse(o=>{
+   if(!o.isMesh||o.isInstancedMesh||o.isBatchedMesh)return
+   if(o.userData?.origCastShadow===undefined)o.userData.origCastShadow=!!o.castShadow
+   if(!o.userData.origCastShadow)return
+   // Skip tiny sub-22cm trim/hardware parts from shadow map — massive CPU/draw-call savings!
+   const geo=o.geometry
+   if(geo){
+    if(!geo.boundingSphere)geo.computeBoundingSphere?.()
+    const sr=geo.boundingSphere?.radius??1
+    const sc=Math.max(Math.abs(o.scale.x),Math.abs(o.scale.y),Math.abs(o.scale.z),0.01)
+    if(sr*sc<0.48){
+     o.castShadow=false
+     return
+    }
+   }
+   _sPos.setFromMatrixPosition(o.matrixWorld)
+   shadowCasters.push({mesh:o,x:_sPos.x,z:_sPos.z})
+  })
+ }
  function apply(){
   const tier=selectedTier(game.settings.quality,hardware)
-  if(status.tier===tier)return
+  const explicitUltra=Number(game.settings.quality)===3
+  if(status.tier===tier&&status.explicitUltra===explicitUltra)return
   status.tier=tier
+  status.explicitUltra=explicitUltra
   profile=presets[tier]
   status.profile=profile
-  const full=!!profile.shadow&&!status.isMobile
+  const full=!!profile.shadow&&(!status.isMobile||(explicitUltra&&hardware?.floatTargets))
   if(vegetationRoot){
     for(const b of treeBlocks){const i=blocks.indexOf(b);if(i>=0)blocks.splice(i,1)}
     disposeObject(vegetationRoot)
@@ -86,9 +113,10 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
     if(mesh.boundingSphere)staticBatches.push(mesh)
    }
   }
+  rebuildShadowCasters()
   status.format=materials(profile)
   location.x=Infinity
-  camera.far=status.isMobile?Math.min(profile.far,185):profile.far
+  camera.far=status.isMobile&&!explicitUltra?Math.min(profile.far,185):profile.far
   if(!game.inInterior)scene.fog.density=profile.fog
   renderer.shadowMap.enabled=full
   // Throttled manual shadow updates save GPU time on Desktop High/Ultra
@@ -108,12 +136,13 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
  }
  function cull(){
   if(game.inInterior)return
-  const pos=camera.position,full=!!profile.shadow&&!status.isMobile
+  const pos=camera.position,explicitUltra=!!status.explicitUltra
+  const full=!!profile.shadow&&(!status.isMobile||(explicitUltra&&hardware?.floatTargets))
   for(const c of land.chunks)c.visible=c.position.distanceTo(pos)<Math.min(camera.far+48,380)
   for(const o of [...game.rides,...game.train.cars])o.root.visible=(o.alive!==false)&&o.root.position.distanceTo(pos)<(full?111:78)
   // Aggressive NPC cap on mobile (8 within 35m), Fast desktop (10 within 45m), & High/Ultra (28 within 65m)
-  const npcLimit=status.isMobile?8:full?28:10
-  const npcMaxDist=status.isMobile?35:full?65:45
+  const npcLimit=status.isMobile&&!explicitUltra?8:full?28:10
+  const npcMaxDist=status.isMobile&&!explicitUltra?35:full?65:45
   const npcMaxSq=npcMaxDist*npcMaxDist
   let npcShown=0
   for(const o of game.crowd){
@@ -128,9 +157,19 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   if(shadows.visible)shadows.userData.update()
   if(pos.distanceTo(location)<7)return
   location.copy(pos)
+  // Only structural/hero meshes inside the sun shadow frustum (~28m radius) cast shadows!
+  const shMaxSq=28*28
+  for(let i=0;i<shadowCasters.length;i++){
+   const m=shadowCasters[i].mesh
+   if(!full){m.castShadow=false;continue}
+   const e=m.matrixWorld.elements
+   const dx=e[12]-pos.x,dz=e[14]-pos.z
+   m.castShadow=(dx*dx+dz*dz<=shMaxSq)
+  }
+  if(full)renderer.shadowMap.needsUpdate=true
   const trimScale=trimLevel===2?0.65:trimLevel===1?0.82:1
   const r=profile.radius*trimScale
-  const maxGrass=status.isMobile?Math.min(profile.grass,2500):profile.grass
+  const maxGrass=status.isMobile&&!explicitUltra?Math.min(profile.grass,2500):profile.grass
   let n=0
   for(let i=0;i<maxGrass;i++){
    const dx=matrices[i*16+12]-pos.x,dz=matrices[i*16+14]-pos.z
@@ -144,7 +183,7 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   for(const m of staticBatches){
    const d=m.boundingSphere.distanceToPoint(location)
    m.visible=d<Math.min(camera.far,full?222:135)
-   m.castShadow=full&&d<28
+   m.castShadow=full&&d<32
   }
  }
  apply()

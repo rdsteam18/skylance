@@ -2,7 +2,7 @@ export const presets = [
  {name:'Potato',texture:128,grass:2000,trees:.05,radius:34,far:160,fog:.015,shadow:0,ratio:.9,budget:650000},
  {name:'Fast',texture:256,grass:2500,trees:.10,radius:38,far:185,fog:.012,shadow:0,ratio:1.35,budget:1400000},
  {name:'Medium',texture:512,grass:9000,trees:.45,radius:64,far:290,fog:.0088,shadow:1024,ratio:1.15,budget:1850000},
- {name:'Ultra',texture:1024,grass:16000,trees:.72,radius:92,far:480,fog:.0072,shadow:2048,ratio:1.35,budget:2600000}
+ {name:'Ultra',texture:512,grass:12000,trees:.62,radius:78,far:380,fog:.0074,shadow:2048,ratio:1.35,budget:2400000}
 ]
 export function detectHardware({gpu='',cores,memory,mobile,shortSide,floatTargets=true}){
  const lowMemory=Number.isFinite(memory)&&memory>0&&memory<=4
@@ -11,7 +11,8 @@ export function detectHardware({gpu='',cores,memory,mobile,shortSide,floatTarget
  return {lowMemory,mobile:!!small,auto:!floatTargets||lowMemory||weak||small||cores<=4?1:2,floatTargets}
 }
 export function selectedTier(choice,hardware){
- const tier=presets[choice]?Number(choice):hardware.auto
+ const explicit=presets[choice]?Number(choice):null
+ const tier=explicit!==null?explicit:hardware.auto
  return hardware.floatTargets?tier:Math.min(tier,1)
 }
 export class AdaptiveResolution {
