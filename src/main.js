@@ -77,6 +77,8 @@ import { RegionalBossSystem } from './entities/RegionalBossSystem.js'
 import { BossSystem, LycagonBoss } from './entities/BossSystem.js'
 import { MissionDirector } from './story/MissionDirector.js'
 import { CursedBattlefieldEvent } from './story/CursedBattlefieldEvent.js'
+import { ArmyBuilderAndDragonWar } from './story/ArmyBuilderAndDragonWar.js'
+import { GameHUD } from './ui/GameHUD.js'
 import { LawAndJailSystem } from './story/LawAndJailSystem.js'
 import { CrimeAndArrestSystem } from './story/CrimeAndArrestSystem.js'
 import { ArmyPatrolSystem } from './entities/ArmyPatrolSystem.js'
@@ -318,6 +320,8 @@ async function main() {
   registerWorldActors(combatRegistry, game)
   const demodogs = (game.demodogs = new DemodogMonsterSystem(scene, game))
   const ashfall = (game.ashfall = new CursedBattlefieldEvent(scene, game))
+  const dragonWar = (game.dragonWar = new ArmyBuilderAndDragonWar(scene, game, { envMap: scene.environment }))
+  const gameHUD = (game.gameHUD = new GameHUD(dragonWar, game))
   const fpView = (game.fpView = new FirstPersonView(camera))
   const gridInv = (game.gridInv = new InventoryGridModal(game))
   const polish = (game.polish = new CombatPolish(scene))
@@ -410,6 +414,7 @@ async function main() {
       if (game.regionalBosses?.damageNearby?.(p, 2.2, dmg, 10, game) > 0) return true
       if (game.abyssalBoss?.damageNearby?.(p, 2.4, dmg, 12, game) > 0) return true
       if (game.lycagon?.damageNearby?.(p, 2.4, dmg, 12, game) > 0) return true
+      if (game.dragonWar?.damageNearby?.(p, 2.8, dmg, 10, game, { isRanged: true, isCrossbow: true }) > 0) return true
       return false
     },
   }))
@@ -582,6 +587,12 @@ async function main() {
       nightMonsters.update(dt, dn.isNight || missionDirector.eclipseActive, game)
       demodogs.update(dt, game.time, game)
       ashfall.update(dt, game.time, game)
+      dragonWar.update(dt, game.time, game)
+      gameHUD.update()
+      const cineTarget = dragonWar.getCinematicTarget?.()
+      if (cineTarget) {
+        camera.lookAt(cineTarget.x, cineTarget.y, cineTarget.z)
+      }
       regionalBosses.update(dt, game.time, game)
       game.abyssalActive = abyssalBoss.update(dt, game.time, game)
       game.lycagonActive = lycagon.update(dt, game.time, game)

@@ -131,6 +131,9 @@ function createClearanceChecker(railPts) {
     // Castle & moat
     if (abs(x + 220) < 78 && abs(z + 220) < 82) return false
 
+    // Ashfall Valley Maidan battlefield plain
+    if (hypot(x + 435, z + 135) < 106) return false
+
     // Firstia center hub
     if (hypot(x, z - 72) < 32) return false
 

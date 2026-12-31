@@ -564,6 +564,7 @@ export class Game {
     this.regionalBosses?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.stagger, this)
     this.abyssalBoss?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.stagger, this)
     this.lycagon?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.stagger, this)
+    this.dragonWar?.damageNearby?.(this.pos, spec.range, spec.damage + this.a.souls * 4 + bonusDmg, spec.knockback, this, { isRanged: false })
     this.damageMonoliths?.(this.pos, spec.range, spec.damage + bonusDmg)
   }
   attack() {
@@ -614,6 +615,7 @@ export class Game {
     this.regionalBosses?.damageNearby?.(pos, range, hitDmg, 18, this)
     this.abyssalBoss?.damageNearby?.(pos, range, hitDmg, 22, this)
     this.lycagon?.damageNearby?.(pos, range, hitDmg, 24, this)
+    this.dragonWar?.damageNearby?.(pos, range, hitDmg, 20, this, { isRanged: this.weapons?.current?.id === 'bow' })
     this.damageMonoliths?.(pos, range, hitDmg)
     this.lawSystem?.damageOfficers?.(pos, range, hitDmg, this)
     this.armyPatrol?.damageNearby?.(pos, range, hitDmg, this)
@@ -780,6 +782,7 @@ export class Game {
       else this.sound.play('latch')
       return
     }
+    if (this.dragonWar?.tryInteract?.(this)) return
     if (this.ashfall?.nearAltar?.(this.pos)) {
       this.ashfall.startWar(this)
       return
@@ -1012,8 +1015,10 @@ export class Game {
     this.nearCampfire = this.worldFX?.campfires?.find((f) => distance(f.pos, pos) < 3.4) || null
     this.nearExpress = !this.aboard && !this.ride && this.express?.isNearSeat?.(pos)
     const o = this.nearest()
-    this.hint = this.ashfall?.getPrompt?.(this.pos)
-      ? this.ashfall.getPrompt(this.pos)
+    this.hint = this.dragonWar?.getPrompt?.(this.pos)
+      ? this.dragonWar.getPrompt(this.pos)
+      : this.ashfall?.getPrompt?.(this.pos)
+        ? this.ashfall.getPrompt(this.pos)
       : this.home?.near()
         ? 'Enter My Room'
         : this.express?.seated

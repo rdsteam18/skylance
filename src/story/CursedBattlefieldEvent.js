@@ -2,8 +2,8 @@ import {buildNightBeast} from '../entities/NightBeast.js'
 import {disposeObject} from '../stability/dispose.mjs'
 // src/story/CursedBattlefieldEvent.js
 // Repeatable Large-Scale Battle Event: "The Blood-Seal of Ashfall Valley"
-// - Ashfall Cursed Valley landmark at (-380, -140) with glowing crimson fissures,
-//   embedded ancient swords, jagged obsidian cliffs, and Cursed Blood-Seal Altar.
+// - Ashfall Cursed Valley Maidan at (-435, -135, 92m flat plain) with glowing crimson fissures,
+//   embedded ancient swords, jagged obsidian cliffs around the perimeter, and Cursed Blood-Seal Altar.
 // - Allied Army (Foot Soldiers, Shield Knights, Mounted Cavalry / Ghudsawar) vs.
 //   Cursed Monster Legion (Shadow Wolves, Obsidian Swordsmen, Crystal Brutes) +
 //   Colossal Warlord Boss Malakor (4.2m).
@@ -12,8 +12,8 @@ import {disposeObject} from '../stability/dispose.mjs'
 import * as T from 'three'
 import { floorAt } from '../world/terrain.js'
 
-export const ASHFALL_VALLEY = Object.freeze({ x: -380, z: -140, radius: 52 })
-const ASHFALL_ACTIVE_RADIUS = 140.0
+export const ASHFALL_VALLEY = Object.freeze({ x: -435, z: -135, radius: 92 })
+const ASHFALL_ACTIVE_RADIUS = 175.0
 const ASHFALL_ACTIVE_RADIUS_SQ = ASHFALL_ACTIVE_RADIUS * ASHFALL_ACTIVE_RADIUS
 const SAVE_KEY = 'skylanceAshfallWins'
 
@@ -234,39 +234,41 @@ export class CursedBattlefieldEvent {
     const crimson = new T.MeshBasicMaterial({ color: 0xff2848, transparent: true, opacity: 0.65, side: T.DoubleSide })
     const steel = new T.MeshStandardMaterial({ color: 0x8e99a8, metalness: 0.85, roughness: 0.28 })
 
-    // Scorched battlefield basin disc
-    const floor = new T.Mesh(new T.CylinderGeometry(48, 54, 0.45, 28), obsidian)
+    // Scorched battlefield basin disc covering the wide open 92m maidan plain
+    const floor = new T.Mesh(new T.CylinderGeometry(86, 94, 0.45, 48), obsidian)
     floor.position.y = -0.18
     floor.receiveShadow = true
     this.root.add(floor)
 
-    // Glowing crimson blood-seal fissure rings
-    for (const [ir, or] of [
-      [3.5, 4.2],
-      [14, 14.5],
-      [29, 29.6],
+    // Glowing crimson blood-seal fissure rings (inner altar halo + outer perimeter rings keeping ~70m center clear)
+    for (const [ir, or, segs] of [
+      [4.0, 4.8, 40],
+      [68, 69.2, 64],
+      [81, 82.2, 64],
     ]) {
-      const r = new T.Mesh(new T.RingGeometry(ir, or, 40), crimson)
+      const r = new T.Mesh(new T.RingGeometry(ir, or, segs), crimson)
       r.rotation.x = -Math.PI * 0.5
       r.position.y = 0.08
       this.root.add(r)
     }
 
-    // Perimeter jagged cliffs
-    for (let i = 0; i < 16; i++) {
-      const ang = (i / 16) * Math.PI * 2
-      const dist = 48 + (i % 3) * 3.5
-      const h = 8 + (i % 4) * 3.8
-      const rock = new T.Mesh(new T.ConeGeometry(6.5, h, 5), obsidian)
+    // Perimeter jagged obsidian cliffs (open east gateway facing approach trail from -300, -180)
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2
+      if (Math.cos(ang) > 0.85 && Math.abs(Math.sin(ang)) < 0.48) continue
+      const dist = 86 + (i % 3) * 4.0
+      const h = 9 + (i % 4) * 4.2
+      const rock = new T.Mesh(new T.ConeGeometry(7.2, h, 5), obsidian)
       rock.position.set(Math.cos(ang) * dist, h * 0.42, Math.sin(ang) * dist)
       rock.rotation.y = ang * 1.7
       this.root.add(rock)
     }
 
-    // Embedded ancient swords around the valley
-    for (let i = 0; i < 14; i++) {
-      const ang = (i / 14) * Math.PI * 2 + 0.2
-      const dist = 10 + (i % 5) * 6.5
+    // Embedded ancient swords ringing the outer maidan perimeter (center ~70m radius completely clear)
+    for (let i = 0; i < 20; i++) {
+      const ang = (i / 20) * Math.PI * 2 + 0.15
+      if (Math.cos(ang) > 0.88 && Math.abs(Math.sin(ang)) < 0.42) continue
+      const dist = 71 + (i % 3) * 4.0
       const sw = new T.Mesh(new T.BoxGeometry(0.12, 2.2, 0.24), steel)
       sw.position.set(Math.cos(ang) * dist, 0.85, Math.sin(ang) * dist)
       sw.rotation.z = (i % 2 ? 1 : -1) * 0.22

@@ -1,0 +1,3369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Procedural Western Dragon — Real-Time Creature Showcase</title>
+<style>
+  :root {
+    --bg: rgba(11, 13, 20, 0.72);
+    --bg-strong: rgba(10, 12, 18, 0.88);
+    --border: rgba(255, 255, 255, 0.11);
+    --border-accent: rgba(224, 92, 52, 0.55);
+    --text: #eceef4;
+    --muted: #9aa3b6;
+    --accent: #e05a2b;
+    --accent-soft: rgba(224, 90, 43, 0.2);
+    --gold: #f0a832;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #07090f; color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    font-size: 12px; -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; outline: none; }
+
+  /* HUD Chrome */
+  .hud { transition: opacity 0.28s ease, transform 0.28s ease; }
+  body.hud-hidden .hud { opacity: 0; pointer-events: none; transform: translateY(6px); }
+
+  #brand {
+    position: fixed; top: 14px; left: 14px; z-index: 20;
+    padding: 9px 13px; border-radius: 10px;
+    background: var(--bg); border: 1px solid var(--border);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
+  }
+  #brand h1 {
+    margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em;
+    text-transform: uppercase; color: #f6f7fb;
+  }
+  #brand .sub {
+    margin-top: 2px; font-size: 10px; color: var(--muted); letter-spacing: 0.03em;
+  }
+  #stats {
+    margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08);
+    display: flex; gap: 10px; font-variant-numeric: tabular-nums;
+    font-size: 10px; color: #cfd6e6;
+  }
+  #stats span b { color: var(--gold); font-weight: 600; }
+
+  #action-bar {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    z-index: 20; display: flex; align-items: center; gap: 5px;
+    padding: 5px; border-radius: 999px;
+    background: var(--bg); border: 1px solid var(--border);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.52);
+  }
+  body.hud-hidden #action-bar { transform: translate(-50%, 10px); }
+  .pill {
+    appearance: none; border: 1px solid transparent; background: transparent;
+    color: #d6dce8; padding: 6px 12px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+    cursor: pointer; transition: all 0.16s ease; white-space: nowrap;
+  }
+  .pill:hover { background: rgba(255,255,255,0.08); color: #fff; }
+  .pill.active {
+    background: var(--accent-soft); border-color: var(--border-accent);
+    color: #ffb894; box-shadow: inset 0 0 12px rgba(224,90,43,0.18);
+  }
+  .pill.fire-btn.active {
+    background: rgba(255, 102, 24, 0.34); border-color: rgba(255, 168, 56, 0.8);
+    color: #ffe3b0; box-shadow: 0 0 16px rgba(255, 92, 24, 0.38);
+  }
+  .pill .key {
+    display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 3px;
+    font-size: 9px; opacity: 0.65; border: 1px solid rgba(255,255,255,0.22);
+    vertical-align: 1px;
+  }
+  .sep { width: 1px; height: 18px; background: rgba(255,255,255,0.12); margin: 0 2px; }
+
+  #panel {
+    position: fixed; top: 14px; right: 14px; bottom: 72px; width: 268px;
+    z-index: 25; display: flex; flex-direction: column;
+    border-radius: 12px; background: var(--bg-strong);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+  }
+  #panel.collapsed { display: none; }
+  #panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  #panel-close {
+    appearance: none; background: transparent; border: none; color: var(--muted);
+    cursor: pointer; font-size: 16px; line-height: 1; padding: 0 4px;
+  }
+  #panel-close:hover { color: #fff; }
+  #panel-body {
+    overflow-y: auto; padding: 10px 12px 14px; display: flex; flex-direction: column; gap: 12px;
+    scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.2) transparent;
+  }
+  .sec-title {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.09em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 6px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .row { display: flex; gap: 5px; align-items: center; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .btn {
+    appearance: none; border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.05); color: #dce2ee;
+    border-radius: 6px; padding: 5px 6px; font-size: 10.5px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease; text-align: center;
+  }
+  .btn:hover { background: rgba(255,255,255,0.11); border-color: rgba(255,255,255,0.22); }
+  .btn.active {
+    background: var(--accent-soft); border-color: var(--border-accent); color: #ffbe9c;
+  }
+  input[type="number"] {
+    width: 100%; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15);
+    color: #fff; border-radius: 6px; padding: 5px 7px; font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .slider-row {
+    display: grid; grid-template-columns: 82px 1fr 34px; align-items: center; gap: 6px;
+    margin-bottom: 5px; font-size: 10.5px; color: #cfd6e4;
+  }
+  .slider-row .val {
+    text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 10px;
+  }
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+    border-radius: 99px; background: rgba(255,255,255,0.15); outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 12px; height: 12px;
+    border-radius: 50%; background: #f0f2f8; border: 2px solid var(--accent);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.6);
+  }
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10.5px; color: #cfd6e4; margin-bottom: 5px;
+  }
+  .toggle-row input { accent-color: var(--accent); cursor: pointer; }
+  .hint {
+    position: fixed; top: 14px; right: 14px; z-index: 21;
+    display: none;
+  }
+  #panel.collapsed ~ #reopen-btn { display: inline-flex; }
+  #loading {
+    position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; background: #07090f;
+    transition: opacity 0.45s ease;
+  }
+  #loading.done { opacity: 0; pointer-events: none; }
+  .spinner {
+    width: 38px; height: 38px; border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.12); border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite; margin-bottom: 12px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #error-overlay {
+    position: fixed; inset: 0; z-index: 200; display: none;
+    align-items: center; justify-content: center; background: rgba(6,8,14,0.95);
+    padding: 24px;
+  }
+  #error-box {
+    max-width: 560px; width: 100%; border-radius: 12px; padding: 20px 22px;
+    background: #141722; border: 1px solid rgba(224,72,52,0.5); color: #f5d8d2;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+  }
+  #error-box h2 { margin: 0 0 8px; font-size: 16px; color: #ff7a5c; }
+  #error-box pre {
+    white-space: pre-wrap; word-break: break-word; font-size: 11px;
+    background: rgba(0,0,0,0.4); padding: 10px; border-radius: 6px; margin: 10px 0 0;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="loading">
+  <div class="spinner"></div>
+  <div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#d6dce8;">Sculpting Procedural Dragon…</div>
+  <div id="load-stage" style="font-size:10px;color:#8e97ab;margin-top:6px;">Initializing WebGL &amp; PBR generators</div>
+</div>
+
+<div id="error-overlay">
+  <div id="error-box">
+    <h2>WebGL Initialization Error</h2>
+    <p style="margin:0;font-size:12px;color:#d6c8c5;">This showcase requires WebGL2 / WebGL with ES modules and access to Three.js r180.</p>
+    <pre id="error-msg"></pre>
+  </div>
+</div>
+
+<div id="brand" class="hud">
+  <h1>Obsidian Wyvern Rig</h1>
+  <div class="sub">Procedural Western Dragon · 100% Seeded · Three.js r180</div>
+  <div id="stats">
+    <span>FPS <b id="st-fps">--</b></span>
+    <span>TRIS <b id="st-tris">--</b></span>
+    <span>CALLS <b id="st-calls">--</b></span>
+    <span>BONES <b id="st-bones">--</b></span>
+  </div>
+</div>
+
+<div id="panel" class="hud">
+  <div id="panel-head">
+    <span>Creature Controls</span>
+    <button id="panel-close" title="Collapse Panel">×</button>
+  </div>
+  <div id="panel-body">
+    <div>
+      <div class="sec-title"><span>Genome Seed</span></div>
+      <div class="row" style="margin-bottom:5px;">
+        <input id="seed-input" type="number" min="1" max="999999" value="1847" />
+        <button id="btn-regen" class="btn" style="flex:0 0 auto;padding:5px 10px;">Rebuild</button>
+        <button id="btn-rand" class="btn" style="flex:0 0 auto;padding:5px 8px;">Seed</button>
+      </div>
+      <div id="morph-sliders"></div>
+    </div>
+
+    <div>
+      <div class="sec-title"><span>Palette Preset</span></div>
+      <div class="grid-2" id="palette-btns"></div>
+    </div>
+
+    <div>
+      <div class="sec-title"><span>Lighting Rig</span></div>
+      <div class="grid-3" id="lighting-btns"></div>
+    </div>
+
+    <div>
+      <div class="sec-title"><span>Breakdown View</span></div>
+      <div class="grid-4" id="view-btns"></div>
+    </div>
+
+    <div>
+      <div class="sec-title"><span>Quality &amp; Post</span></div>
+      <div class="grid-4" id="quality-btns" style="margin-bottom:7px;"></div>
+      <div class="toggle-row"><label for="chk-bloom">HDR Bloom</label><input id="chk-bloom" type="checkbox" checked /></div>
+      <div class="toggle-row"><label for="chk-grade">Vignette &amp; Grain</label><input id="chk-grade" type="checkbox" checked /></div>
+      <div class="toggle-row"><label for="chk-tour">Auto Camera Director</label><input id="chk-tour" type="checkbox" checked /></div>
+      <div class="toggle-row"><label for="chk-gaze">Head Tracks Camera</label><input id="chk-gaze" type="checkbox" checked /></div>
+    </div>
+
+    <div style="font-size:9.5px;color:#7e879c;line-height:1.45;border-top:1px solid rgba(255,255,255,0.08);padding-top:8px;">
+      Drag to orbit · Scroll to zoom · Right-drag to pan<br/>
+      Keys: <b style="color:#cfd6e6;">1</b> Idle · <b style="color:#cfd6e6;">2</b> Walk · <b style="color:#cfd6e6;">3</b> Flight · <b style="color:#cfd6e6;">4/Space</b> Fire · <b style="color:#cfd6e6;">H</b> Hide UI
+    </div>
+  </div>
+</div>
+
+<button id="reopen-btn" class="pill hint" style="background:var(--bg);border:1px solid var(--border);backdrop-filter:blur(12px);">Controls</button>
+
+<div id="action-bar" class="hud">
+  <button class="pill active" data-state="idle">Idle<span class="key">1</span></button>
+  <button class="pill" data-state="walk">Walk<span class="key">2</span></button>
+  <button class="pill" data-state="flight">Flight<span class="key">3</span></button>
+  <button class="pill fire-btn" data-state="roar">Roar &amp; Fire<span class="key">4</span></button>
+  <div class="sep"></div>
+  <button id="btn-audio" class="pill" title="Toggle procedural WebAudio">Audio</button>
+  <button id="btn-cam-reset" class="pill" title="Reset Hero Framing">Reset</button>
+  <button id="btn-hide" class="pill" title="Toggle UI (H)">UI<span class="key">H</span></button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// ============================================================================
+// 0. Error Overlay & WebGL Guard
+// ============================================================================
+const showFatal = (err) => {
+  const ov = document.getElementById('error-overlay');
+  const msg = document.getElementById('error-msg');
+  msg.textContent = (err && (err.stack || err.message)) || String(err);
+  ov.style.display = 'flex';
+  const ld = document.getElementById('loading');
+  if (ld) ld.classList.add('done');
+};
+window.addEventListener('error', (e) => showFatal(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => showFatal(e.reason));
+
+// ============================================================================
+// 1. Deterministic PRNG (mulberry32) & Procedural Noise Utilities
+// ============================================================================
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hash2(x, y, seed = 1337) {
+  let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(seed | 0, 1442695041);
+  n = (n ^ (n >>> 13)) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function smoothstep(a, b, x) {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function damp(cur, target, lambda, dt) { return lerp(cur, target, 1 - Math.exp(-lambda * dt)); }
+
+function valueNoise2D(x, y, period = 0, seed = 1337) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const w = (n) => (period > 0 ? ((n % period) + period) % period : n);
+  const x0 = w(xi), x1 = w(xi + 1), y0 = w(yi), y1 = w(yi + 1);
+  const a = hash2(x0, y0, seed), b = hash2(x1, y0, seed);
+  const c = hash2(x0, y1, seed), d = hash2(x1, y1, seed);
+  return lerp(lerp(a, b, u), lerp(c, d, u), v);
+}
+
+function fbm2D(x, y, octaves = 4, period = 0, seed = 1337) {
+  let sum = 0, amp = 0.5, freq = 1, norm = 0;
+  for (let i = 0; i < octaves; i++) {
+    sum += amp * valueNoise2D(x * freq, y * freq, period > 0 ? period * freq : 0, seed + i * 97);
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return sum / norm;
+}
+
+// ============================================================================
+// 2. Presets: Palettes, Lighting, Quality, Genome
+// ============================================================================
+const PALETTES = {
+  obsidian: {
+    label: 'Obsidian Crimson',
+    scaleDark: '#121218',
+    scaleMid: '#1f202a',
+    scaleHi: '#3a3d4d',
+    cavity: '#0a0a0e',
+    bellyBase: '#272024',
+    bellyEdge: '#473634',
+    wingBase: '#63100d',
+    wingMid: '#a51a13',
+    wingGlow: '#e8341c',
+    wingVein: '#1b0d0e',
+    hornBase: '#1d191a',
+    hornTip: '#6b5a4d',
+    eyeIris: '#f2a520',
+    eyeDeep: '#7d3408',
+    gumColor: '#5c1c1e',
+    iridescence: 0.24,
+    emberCore: '#ffdd66',
+    emberOuter: '#ff4e12',
+    rockDark: '#1c1f28',
+    rockLight: '#494e5c',
+    rockMoss: '#2a3033',
+  },
+  emerald: {
+    label: 'Emerald Wyrm',
+    scaleDark: '#0e1d15',
+    scaleMid: '#1e3e2a',
+    scaleHi: '#427850',
+    cavity: '#07100b',
+    bellyBase: '#333422',
+    bellyEdge: '#66633b',
+    wingBase: '#27421a',
+    wingMid: '#4f862a',
+    wingGlow: '#b8e044',
+    wingVein: '#162410',
+    hornBase: '#262018',
+    hornTip: '#8b7654',
+    eyeIris: '#ffe040',
+    eyeDeep: '#8c5d06',
+    gumColor: '#692a24',
+    iridescence: 0.34,
+    emberCore: '#f0ff80',
+    emberOuter: '#84cc1e',
+    rockDark: '#1b211f',
+    rockLight: '#4d544c',
+    rockMoss: '#263a26',
+  },
+  frost: {
+    label: 'Frost Drakon',
+    scaleDark: '#141e2b',
+    scaleMid: '#2a4158',
+    scaleHi: '#6b9ab8',
+    cavity: '#0b1018',
+    bellyBase: '#3a4b5c',
+    bellyEdge: '#7ea2be',
+    wingBase: '#1c4d6e',
+    wingMid: '#3f8bb8',
+    wingGlow: '#9ee8ff',
+    wingVein: '#102436',
+    hornBase: '#425264',
+    hornTip: '#d8e9f5',
+    eyeIris: '#7ef3ff',
+    eyeDeep: '#10668f',
+    gumColor: '#483452',
+    iridescence: 0.42,
+    emberCore: '#e8fbff',
+    emberOuter: '#3cc8ff',
+    rockDark: '#1c2430',
+    rockLight: '#6b798c',
+    rockMoss: '#4a5d6e',
+  },
+  golden: {
+    label: 'Golden Sovereign',
+    scaleDark: '#23170b',
+    scaleMid: '#593c14',
+    scaleHi: '#c8922f',
+    cavity: '#120b04',
+    bellyBase: '#4d361c',
+    bellyEdge: '#a87c3b',
+    wingBase: '#5e2809',
+    wingMid: '#b55412',
+    wingGlow: '#ffaa28',
+    wingVein: '#261308',
+    hornBase: '#201812',
+    hornTip: '#c4a46a',
+    eyeIris: '#ffef85',
+    eyeDeep: '#b8680a',
+    gumColor: '#691f1a',
+    iridescence: 0.48,
+    emberCore: '#fff199',
+    emberOuter: '#ff7b14',
+    rockDark: '#241e1c',
+    rockLight: '#61534a',
+    rockMoss: '#3d362d',
+  },
+};
+
+const LIGHTING_PRESETS = {
+  moonlit: {
+    label: 'Moonlit',
+    skyTop: '#081020',
+    skyMid: '#152542',
+    skyHorizon: '#3b4a68',
+    moonColor: '#cfe2ff',
+    moonGlow: '#6e94d4',
+    moonDir: new THREE.Vector3(-0.42, 0.56, -0.71).normalize(),
+    moonDisc: 1.0,
+    keyColor: '#bcd6ff',
+    keyInt: 2.35,
+    rimColor: '#90c2ff',
+    rimInt: 1.75,
+    fillColor: '#2d3f66',
+    fillInt: 0.65,
+    hemiSky: '#5878ad',
+    hemiGround: '#1a1620',
+    hemiInt: 0.72,
+    fogColor: '#1d2940',
+    fogDensity: 0.0115,
+    exposure: 1.08,
+    starAlpha: 1.0,
+    fireTint: '#ff6e1f',
+  },
+  golden: {
+    label: 'Golden',
+    skyTop: '#1b2042',
+    skyMid: '#683b4c',
+    skyHorizon: '#f08b46',
+    moonColor: '#ffd394',
+    moonGlow: '#ff7b36',
+    moonDir: new THREE.Vector3(-0.56, 0.28, -0.78).normalize(),
+    moonDisc: 0.85,
+    keyColor: '#ffc280',
+    keyInt: 3.1,
+    rimColor: '#ff9044',
+    rimInt: 2.1,
+    fillColor: '#483b66',
+    fillInt: 0.55,
+    hemiSky: '#b06d58',
+    hemiGround: '#241818',
+    hemiInt: 0.75,
+    fogColor: '#58383d',
+    fogDensity: 0.0105,
+    exposure: 1.02,
+    starAlpha: 0.15,
+    fireTint: '#ff8a24',
+  },
+  overcast: {
+    label: 'Overcast',
+    skyTop: '#262e3a',
+    skyMid: '#444e5e',
+    skyHorizon: '#707987',
+    moonColor: '#dce3ee',
+    moonGlow: '#8b96a8',
+    moonDir: new THREE.Vector3(0.35, 0.78, -0.52).normalize(),
+    moonDisc: 0.0,
+    keyColor: '#d4dbe6',
+    keyInt: 1.9,
+    rimColor: '#a6b4c8',
+    rimInt: 1.2,
+    fillColor: '#586475',
+    fillInt: 0.85,
+    hemiSky: '#8c96a6',
+    hemiGround: '#25262b',
+    hemiInt: 1.05,
+    fogColor: '#59616e',
+    fogDensity: 0.014,
+    exposure: 1.04,
+    starAlpha: 0.0,
+    fireTint: '#ff6418',
+  },
+};
+
+const QUALITY_PRESETS = {
+  low: { label: 'Low', dpr: 1.0, shadow: 1024, bloomScale: 0.25, texScale: 0.5, embers: 70 },
+  medium: { label: 'Med', dpr: 1.35, shadow: 2048, bloomScale: 0.5, texScale: 1.0, embers: 140 },
+  high: { label: 'High', dpr: 1.75, shadow: 2048, bloomScale: 0.5, texScale: 1.0, embers: 220 },
+  ultra: { label: 'Ultra', dpr: 2.0, shadow: 4096, bloomScale: 0.75, texScale: 1.0, embers: 340 },
+};
+
+const VIEW_MODES = ['beauty', 'wire', 'skel', 'weights', 'albedo', 'normal', 'rough', 'ao'];
+const VIEW_LABELS = {
+  beauty: 'Beauty', wire: 'Wire', skel: 'Skel', weights: 'Weights',
+  albedo: 'Albedo', normal: 'Normal', rough: 'Rough', ao: 'AO',
+};
+
+const DEFAULT_GENOME = {
+  seed: 1847,
+  neckLength: 1.02,
+  tailLength: 1.05,
+  wingspan: 1.04,
+  bulk: 1.02,
+  hornCount: 2,
+  hornCurvature: 1.05,
+  spineHeight: 1.05,
+  scaleSize: 1.0,
+  wear: 0.42,
+  palette: 'obsidian',
+};
+
+const state = {
+  genome: { ...DEFAULT_GENOME },
+  lighting: 'moonlit',
+  quality: 'high',
+  viewMode: 'beauty',
+  animMode: 'idle',
+  bloom: true,
+  grade: true,
+  autoTour: true,
+  headGaze: true,
+  audioEnabled: false,
+};
+
+// ============================================================================
+// 3. Crag Heightfield (SHARED between Terrain Mesh & Analytic Leg IK!)
+// ============================================================================
+function getCragHeight(x, z) {
+  const r = Math.hypot(x, z);
+  const a = Math.atan2(z, x);
+  // Broad stepped summit ledge around dragon stance (-2.6..+2.8 Z, -2.0..+2.0 X)
+  const ridge = Math.sin(a * 3.0 + 0.7) * 0.25 + Math.cos(a * 5.0 - 0.4) * 0.18;
+  const strata = fbm2D(x * 0.22 + 12.1, z * 0.22 - 4.7, 4, 0, 901) - 0.5;
+  const cragNoise = Math.abs(fbm2D(x * 0.48 + 3.2, z * 0.48 + 7.9, 3, 0, 444) - 0.5) * 2.0;
+
+  let h = 0.0;
+  // Subtle natural slope so hind legs perch slightly proud above front edge
+  h += smoothstep(-2.4, 2.6, -z) * 0.34;
+  // Slight central crown
+  h += Math.max(0, 1 - r / 3.8) * 0.12;
+  // Micro rock roughness inside plateau (mild so feet sit cleanly)
+  h += strata * smoothstep(0.6, 4.2, r) * 1.15 + strata * 0.16;
+
+  // Dramatic dropoff beyond summit radius
+  const ledgeR = 3.25 + ridge * 1.3 + (z < 0 ? 0.85 : -0.25);
+  const drop = smoothstep(ledgeR, ledgeR + 8.5, r);
+  const dropCliff = drop * drop * 11.5;
+  // Terraced basalt steps
+  const stepped = Math.floor((h - dropCliff) * 1.15) / 1.15;
+  h = lerp(h - dropCliff, stepped, drop * 0.42) - cragNoise * drop * 1.45;
+  // Front-facing rock brow protrusion
+  if (z > 1.2 && r < 4.5) {
+    h += smoothstep(4.5, 1.8, r) * smoothstep(1.2, 3.0, z) * 0.18;
+  }
+  return h;
+}
+
+// ============================================================================
+// 4. Procedural PBR Texture Generator (Canvas2D + Sobel Normal Maps)
+// ============================================================================
+function hexToRgb(hex) {
+  const v = parseInt(hex.replace('#', ''), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+function mixRgb(a, b, t) {
+  const u = clamp(t, 0, 1);
+  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+}
+
+function makeCanvasTexture(canvas, srgb = false, repeatX = 1, repeatY = 1) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 8;
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function buildNormalFromHeight(heightArr, size, strength = 3.2) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const sample = (x, y) => heightArr[(((y % size) + size) % size) * size + (((x % size) + size) % size)];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const tl = sample(x - 1, y - 1), t = sample(x, y - 1), tr = sample(x + 1, y - 1);
+      const l = sample(x - 1, y), r = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1), b = sample(x, y + 1), br = sample(x + 1, y + 1);
+      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+      const dz = 1.0;
+      const inv = 1.0 / Math.hypot(dx, dy, dz);
+      const i = (y * size + x) * 4;
+      img.data[i] = ((-dx * inv) * 0.5 + 0.5) * 255;
+      img.data[i + 1] = ((-dy * inv) * 0.5 + 0.5) * 255;
+      img.data[i + 2] = ((dz * inv) * 0.5 + 0.5) * 255;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return cv;
+}
+
+function generateScalePBR(pal, wear, seed, scalePx = 1.0) {
+  const size = Math.round(512 * scalePx);
+  const cAlb = document.createElement('canvas'); cAlb.width = cAlb.height = size;
+  const cRgh = document.createElement('canvas'); cRgh.width = cRgh.height = size;
+  const cAo = document.createElement('canvas'); cAo.width = cAo.height = size;
+  const xAlb = cAlb.getContext('2d'), xRgh = cRgh.getContext('2d'), xAo = cAo.getContext('2d');
+  const iAlb = xAlb.createImageData(size, size);
+  const iRgh = xRgh.createImageData(size, size);
+  const iAo = xAo.createImageData(size, size);
+  const heightArr = new Float32Array(size * size);
+
+  const cDark = hexToRgb(pal.scaleDark);
+  const cMid = hexToRgb(pal.scaleMid);
+  const cHi = hexToRgb(pal.scaleHi);
+  const cCav = hexToRgb(pal.cavity);
+
+  const rows = 14, cols = 10;
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      // Evaluate overlapping diamond keeled scales from neighboring staggered rows
+      let bestH = -1, bestCrest = 0, bestEdge = 1, bestVar = 0, bestKeel = 0;
+      const gyBase = Math.floor(v * rows);
+      for (let dr = -1; dr <= 1; dr++) {
+        const row = gyBase + dr;
+        const rowWrap = ((row % rows) + rows) % rows;
+        const stagger = (rowWrap & 1) ? 0.5 : 0.0;
+        const gxBase = Math.floor(u * cols - stagger);
+        for (let dc = -1; dc <= 1; dc++) {
+          const col = gxBase + dc;
+          const colWrap = ((col % cols) + cols) % cols;
+          const cellSeed = hash2(colWrap, rowWrap, seed + 17);
+          const cx = (col + stagger + 0.5 + (cellSeed - 0.5) * 0.09) / cols;
+          const cy = (row + 0.5) / rows;
+          let dx = (u - cx) * cols;
+          let dy = (v - cy) * rows;
+          // Pointed teardrop scale outline
+          const tipShift = dy * 0.42;
+          const widthEnv = clamp(0.68 - dy * 0.34, 0.12, 0.92);
+          const sx = Math.abs(dx) / widthEnv;
+          const sy = dy < 0 ? -dy * 0.95 : dy * 0.85;
+          const dist = Math.hypot(sx, sy * 0.9 + tipShift * 0.05);
+          if (dist < 0.86) {
+            const edge = smoothstep(0.86, 0.56, dist);
+            const overlapBias = (1.0 - (row - v * rows) * 0.12);
+            const dome = Math.pow(clamp(1.0 - dist * 1.12, 0, 1), 0.58);
+            // Sharp central longitudinal keel ridge
+            const keel = Math.exp(-Math.pow(sx * 4.4, 2)) * smoothstep(0.85, 0.08, Math.abs(dy + 0.05)) * 0.36;
+            const sh = (dome * 0.68 + keel) * edge + overlapBias * 0.05;
+            if (sh > bestH) {
+              bestH = sh;
+              bestEdge = edge;
+              bestCrest = clamp(dome + keel * 1.35, 0, 1);
+              bestKeel = keel / 0.36;
+              bestVar = cellSeed;
+            }
+          }
+        }
+      }
+      const micro = fbm2D(u * 28, v * 28, 3, 28, seed + 303);
+      const h = clamp(bestH < 0 ? 0.02 : bestH + (micro - 0.5) * 0.055, 0, 1);
+      heightArr[py * size + px] = h;
+
+      const idx = (py * size + px) * 4;
+      const cav = clamp(bestEdge * (0.45 + 0.55 * bestCrest), 0.06, 1.0);
+      let col = mixRgb(cDark, cMid, clamp(bestCrest * 0.85 + (bestVar - 0.5) * 0.35, 0, 1));
+      // Worn specular crest & keel highlight
+      const worn = clamp((bestKeel * 0.8 + Math.pow(bestCrest, 2.2) * 0.55) * (0.45 + wear * 0.9), 0, 1);
+      col = mixRgb(col, cHi, worn * 0.65);
+      col = mixRgb(cCav, col, smoothstep(0.05, 0.68, cav));
+      const grain = (micro - 0.5) * 14;
+
+      iAlb.data[idx] = clamp(col[0] + grain, 0, 255);
+      iAlb.data[idx + 1] = clamp(col[1] + grain, 0, 255);
+      iAlb.data[idx + 2] = clamp(col[2] + grain, 0, 255);
+      iAlb.data[idx + 3] = 255;
+
+      // Roughness: crisp glossy crests (~0.24-0.36), dusty matte crevices (~0.84)
+      const rgh = lerp(0.86, 0.24 + (1.0 - bestKeel) * 0.14 - wear * 0.08, smoothstep(0.18, 0.82, bestCrest)) + (micro - 0.5) * 0.09;
+      const rByte = clamp(rgh * 255, 38, 240);
+      iRgh.data[idx] = iRgh.data[idx + 1] = iRgh.data[idx + 2] = rByte;
+      iRgh.data[idx + 3] = 255;
+
+      const aoByte = clamp(lerp(36, 255, Math.pow(cav, 0.8)), 25, 255);
+      iAo.data[idx] = iAo.data[idx + 1] = iAo.data[idx + 2] = aoByte;
+      iAo.data[idx + 3] = 255;
+    }
+  }
+  xAlb.putImageData(iAlb, 0, 0);
+  xRgh.putImageData(iRgh, 0, 0);
+  xAo.putImageData(iAo, 0, 0);
+  const cNrm = buildNormalFromHeight(heightArr, size, 4.2);
+  return {
+    map: makeCanvasTexture(cAlb, true, 1, 1),
+    normalMap: makeCanvasTexture(cNrm, false, 1, 1),
+    roughnessMap: makeCanvasTexture(cRgh, false, 1, 1),
+    aoMap: makeCanvasTexture(cAo, false, 1, 1),
+  };
+}
+
+function generateScutePBR(pal, seed, scalePx = 1.0) {
+  const size = Math.round(256 * scalePx);
+  const cAlb = document.createElement('canvas'); cAlb.width = cAlb.height = size;
+  const cRgh = document.createElement('canvas'); cRgh.width = cRgh.height = size;
+  const cAo = document.createElement('canvas'); cAo.width = cAo.height = size;
+  const xAlb = cAlb.getContext('2d'), xRgh = cRgh.getContext('2d'), xAo = cAo.getContext('2d');
+  const iAlb = xAlb.createImageData(size, size);
+  const iRgh = xRgh.createImageData(size, size);
+  const iAo = xAo.createImageData(size, size);
+  const hArr = new Float32Array(size * size);
+
+  const cBase = hexToRgb(pal.bellyBase);
+  const cEdge = hexToRgb(pal.bellyEdge);
+  const cCav = hexToRgb(pal.cavity);
+
+  const bands = 10;
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      const arch = Math.sin(u * Math.PI) * 0.08;
+      const bv = (v + arch) * bands;
+      const row = Math.floor(bv);
+      const fy = bv - row;
+      const seam = smoothstep(0.0, 0.16, fy) * smoothstep(1.0, 0.88, fy);
+      const plateTilt = Math.pow(clamp(1.0 - fy * 0.68, 0, 1), 0.7);
+      const cracks = fbm2D(u * 22, v * 6, 3, 22, seed + 55);
+      const micro = fbm2D(u * 18, v * 18, 3, 18, seed + 91);
+      const h = clamp(seam * (0.45 + plateTilt * 0.45) + (micro - 0.5) * 0.08, 0, 1);
+      hArr[py * size + px] = h;
+
+      let col = mixRgb(cBase, cEdge, clamp(plateTilt * 0.7 + (cracks - 0.5) * 0.35, 0, 1));
+      col = mixRgb(cCav, col, smoothstep(0.04, 0.55, seam));
+      const idx = (py * size + px) * 4;
+      iAlb.data[idx] = clamp(col[0] + (micro - 0.5) * 14, 0, 255);
+      iAlb.data[idx + 1] = clamp(col[1] + (micro - 0.5) * 14, 0, 255);
+      iAlb.data[idx + 2] = clamp(col[2] + (micro - 0.5) * 14, 0, 255);
+      iAlb.data[idx + 3] = 255;
+
+      const rgh = clamp(lerp(0.84, 0.38, seam) + (micro - 0.5) * 0.12, 0.25, 0.94) * 255;
+      iRgh.data[idx] = iRgh.data[idx + 1] = iRgh.data[idx + 2] = rgh;
+      iRgh.data[idx + 3] = 255;
+
+      const ao = clamp(lerp(50, 255, seam), 40, 255);
+      iAo.data[idx] = iAo.data[idx + 1] = iAo.data[idx + 2] = ao;
+      iAo.data[idx + 3] = 255;
+    }
+  }
+  xAlb.putImageData(iAlb, 0, 0);
+  xRgh.putImageData(iRgh, 0, 0);
+  xAo.putImageData(iAo, 0, 0);
+  const cNrm = buildNormalFromHeight(hArr, size, 3.6);
+  return {
+    map: makeCanvasTexture(cAlb, true, 1, 1),
+    normalMap: makeCanvasTexture(cNrm, false, 1, 1),
+    roughnessMap: makeCanvasTexture(cRgh, false, 1, 1),
+    aoMap: makeCanvasTexture(cAo, false, 1, 1),
+  };
+}
+
+function generateWingPBR(pal, seed, scalePx = 1.0) {
+  const size = Math.round(512 * scalePx);
+  const cAlb = document.createElement('canvas'); cAlb.width = cAlb.height = size;
+  const cRgh = document.createElement('canvas'); cRgh.width = cRgh.height = size;
+  const cThick = document.createElement('canvas'); cThick.width = cThick.height = size;
+  const xAlb = cAlb.getContext('2d'), xRgh = cRgh.getContext('2d'), xTh = cThick.getContext('2d');
+  const iAlb = xAlb.createImageData(size, size);
+  const iRgh = xRgh.createImageData(size, size);
+  const iTh = xTh.createImageData(size, size);
+  const hArr = new Float32Array(size * size);
+
+  const cBase = hexToRgb(pal.wingBase);
+  const cMid = hexToRgb(pal.wingMid);
+  const cGlow = hexToRgb(pal.wingGlow);
+  const cVein = hexToRgb(pal.wingVein);
+
+  for (let py = 0; py < size; py++) {
+    const v = py / size; // 0 = bone edge, 1 = scalloped trailing edge
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      // Branching organic veins + tension wrinkles across membrane
+      const warp = (fbm2D(u * 5, v * 5, 3, 0, seed + 12) - 0.5) * 0.16;
+      const veinField = Math.abs(Math.sin((u * 11.0 + warp * 4.5 + v * 1.4) * Math.PI));
+      const primaryVein = Math.pow(clamp(1.0 - veinField * 3.8, 0, 1), 2.2) * (1.0 - v * 0.45);
+      const secField = Math.abs(Math.sin((v * 16.0 - warp * 6.0 + Math.sin(u * 9) * 0.5) * Math.PI));
+      const secVein = Math.pow(clamp(1.0 - secField * 4.2, 0, 1), 2.5) * 0.55;
+      const stretch = Math.sin((u * 26.0 + fbm2D(u * 8, v * 8, 2, 0, seed + 77) * 3.0) * Math.PI) * 0.5 + 0.5;
+      const leather = fbm2D(u * 24, v * 24, 3, 24, seed + 201);
+
+      const veins = clamp(primaryVein + secVein * 0.65, 0, 1);
+      // Thick near leading/bone edges, very thin & translucent in center and near trailing edge
+      const boneThick = Math.pow(1.0 - v, 2.0) * 0.55 + (Math.pow(1.0 - u, 4.0) + Math.pow(u, 4.0)) * 0.35;
+      const thickness = clamp(0.16 + boneThick + veins * 0.68 + (leather - 0.5) * 0.1, 0.08, 1.0);
+      hArr[py * size + px] = clamp(0.35 + veins * 0.48 + stretch * 0.12 + (leather - 0.5) * 0.15, 0, 1);
+
+      const thinFactor = 1.0 - thickness;
+      let col = mixRgb(cBase, cMid, clamp(0.3 + thinFactor * 0.85, 0, 1));
+      col = mixRgb(col, cGlow, clamp(Math.pow(thinFactor, 1.6) * 0.45, 0, 1));
+      col = mixRgb(col, cVein, clamp(veins * 0.92, 0, 1));
+      const idx = (py * size + px) * 4;
+      iAlb.data[idx] = clamp(col[0] + (leather - 0.5) * 14, 0, 255);
+      iAlb.data[idx + 1] = clamp(col[1] + (leather - 0.5) * 10, 0, 255);
+      iAlb.data[idx + 2] = clamp(col[2] + (leather - 0.5) * 10, 0, 255);
+      iAlb.data[idx + 3] = 255;
+
+      const rgh = clamp(0.46 + (1.0 - veins) * 0.18 + (leather - 0.5) * 0.14, 0.3, 0.85) * 255;
+      iRgh.data[idx] = iRgh.data[idx + 1] = iRgh.data[idx + 2] = rgh;
+      iRgh.data[idx + 3] = 255;
+
+      const tb = clamp(thickness * 255, 0, 255);
+      iTh.data[idx] = iTh.data[idx + 1] = iTh.data[idx + 2] = tb;
+      iTh.data[idx + 3] = 255;
+    }
+  }
+  xAlb.putImageData(iAlb, 0, 0);
+  xRgh.putImageData(iRgh, 0, 0);
+  xTh.putImageData(iTh, 0, 0);
+  const cNrm = buildNormalFromHeight(hArr, size, 2.8);
+  const map = makeCanvasTexture(cAlb, true, 1, 1);
+  map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+  const normalMap = makeCanvasTexture(cNrm, false, 1, 1);
+  normalMap.wrapS = normalMap.wrapT = THREE.ClampToEdgeWrapping;
+  const roughnessMap = makeCanvasTexture(cRgh, false, 1, 1);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
+  const thicknessMap = makeCanvasTexture(cThick, false, 1, 1);
+  thicknessMap.wrapS = thicknessMap.wrapT = THREE.ClampToEdgeWrapping;
+  return { map, normalMap, roughnessMap, thicknessMap };
+}
+
+function generateKeratinPBR(pal, seed, scalePx = 1.0) {
+  const size = Math.round(256 * scalePx);
+  const cAlb = document.createElement('canvas'); cAlb.width = cAlb.height = size;
+  const cRgh = document.createElement('canvas'); cRgh.width = cRgh.height = size;
+  const xAlb = cAlb.getContext('2d'), xRgh = cRgh.getContext('2d');
+  const iAlb = xAlb.createImageData(size, size);
+  const iRgh = xRgh.createImageData(size, size);
+  const hArr = new Float32Array(size * size);
+  const cBase = hexToRgb(pal.hornBase), cTip = hexToRgb(pal.hornTip);
+
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      // Transverse growth ridges + fine longitudinal grain
+      const rings = Math.sin(v * 34.0 * Math.PI + fbm2D(u * 4, v * 4, 2, 0, seed + 8) * 2.0) * 0.5 + 0.5;
+      const grooves = fbm2D(u * 36, v * 3, 3, 36, seed + 22);
+      const h = clamp(rings * 0.55 + grooves * 0.45, 0, 1);
+      hArr[py * size + px] = h;
+      const col = mixRgb(cBase, cTip, clamp(v * 0.55 + rings * 0.28 + (grooves - 0.5) * 0.2, 0, 1));
+      const idx = (py * size + px) * 4;
+      iAlb.data[idx] = col[0]; iAlb.data[idx + 1] = col[1]; iAlb.data[idx + 2] = col[2]; iAlb.data[idx + 3] = 255;
+      const rgh = clamp(lerp(0.62, 0.28, rings * 0.6 + v * 0.35), 0.22, 0.78) * 255;
+      iRgh.data[idx] = iRgh.data[idx + 1] = iRgh.data[idx + 2] = rgh; iRgh.data[idx + 3] = 255;
+    }
+  }
+  xAlb.putImageData(iAlb, 0, 0);
+  xRgh.putImageData(iRgh, 0, 0);
+  return {
+    map: makeCanvasTexture(cAlb, true, 1, 1),
+    normalMap: makeCanvasTexture(buildNormalFromHeight(hArr, size, 3.4), false, 1, 1),
+    roughnessMap: makeCanvasTexture(cRgh, false, 1, 1),
+  };
+}
+
+function generateRockPBR(pal, seed, scalePx = 1.0) {
+  const size = Math.round(512 * scalePx);
+  const cAlb = document.createElement('canvas'); cAlb.width = cAlb.height = size;
+  const cRgh = document.createElement('canvas'); cRgh.width = cRgh.height = size;
+  const xAlb = cAlb.getContext('2d'), xRgh = cRgh.getContext('2d');
+  const iAlb = xAlb.createImageData(size, size);
+  const iRgh = xRgh.createImageData(size, size);
+  const hArr = new Float32Array(size * size);
+
+  const cDark = hexToRgb(pal.rockDark);
+  const cLight = hexToRgb(pal.rockLight);
+  const cMoss = hexToRgb(pal.rockMoss);
+
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      const n1 = fbm2D(u * 8, v * 8, 4, 8, seed + 61);
+      const n2 = fbm2D(u * 20, v * 20, 3, 20, seed + 99);
+      const strata = Math.abs(Math.sin((v * 9.0 + n1 * 2.1) * Math.PI));
+      const crack = smoothstep(0.06, 0.19, Math.abs(n1 - 0.52) * 2.0 + strata * 0.25);
+      const h = clamp((n1 * 0.55 + n2 * 0.3 + strata * 0.15) * (0.45 + 0.55 * crack), 0, 1);
+      hArr[py * size + px] = h;
+      let col = mixRgb(cDark, cLight, clamp(h * 1.15 - 0.1, 0, 1));
+      col = mixRgb(col, cMoss, clamp((n2 - 0.58) * 1.6, 0, 0.35));
+      col = mixRgb([10, 12, 16], col, 0.4 + 0.6 * crack);
+      const idx = (py * size + px) * 4;
+      iAlb.data[idx] = col[0]; iAlb.data[idx + 1] = col[1]; iAlb.data[idx + 2] = col[2]; iAlb.data[idx + 3] = 255;
+      const rgh = clamp(lerp(0.95, 0.62, h), 0.55, 0.96) * 255;
+      iRgh.data[idx] = iRgh.data[idx + 1] = iRgh.data[idx + 2] = rgh; iRgh.data[idx + 3] = 255;
+    }
+  }
+  xAlb.putImageData(iAlb, 0, 0);
+  xRgh.putImageData(iRgh, 0, 0);
+  return {
+    map: makeCanvasTexture(cAlb, true, 5, 5),
+    normalMap: makeCanvasTexture(buildNormalFromHeight(hArr, size, 4.5), false, 5, 5),
+    roughnessMap: makeCanvasTexture(cRgh, false, 5, 5),
+  };
+}
+
+function generateParticleSprite(seed = 501) {
+  const size = 128;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (x / (size - 1)) * 2 - 1;
+      const dy = (y / (size - 1)) * 2 - 1;
+      const r = Math.hypot(dx, dy);
+      const n = fbm2D(dx * 2.2 + 4, dy * 2.2 + 4, 3, 0, seed);
+      const a = clamp(Math.pow(clamp(1.0 - r * (1.02 - (n - 0.5) * 0.28), 0, 1), 1.65), 0, 1);
+      const i = (y * size + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// ============================================================================
+// 5. Geometry Builder Helpers (Parallel-Transport Lofted Tubes + Skinning)
+// ============================================================================
+class GeoCollector {
+  constructor() {
+    this.pos = [];
+    this.nrm = [];
+    this.uv = [];
+    this.skinIdx = [];
+    this.skinWgt = [];
+    this.region = [];
+    this.chainU = [];
+    this.chainAngle = [];
+    this.restPos = [];
+    this.indices = [];
+    this.vertCount = 0;
+  }
+
+  addVertex(x, y, z, nx, ny, nz, u, v, si, sw, regionId, cU, cAng) {
+    this.pos.push(x, y, z);
+    this.nrm.push(nx, ny, nz);
+    this.uv.push(u, v);
+    // Normalize 4 skin weights strictly
+    const s = sw[0] + sw[1] + sw[2] + sw[3];
+    const inv = s > 1e-6 ? 1 / s : 1;
+    if (s <= 1e-6) {
+      this.skinIdx.push(si[0] | 0, 0, 0, 0);
+      this.skinWgt.push(1, 0, 0, 0);
+    } else {
+      this.skinIdx.push(si[0] | 0, si[1] | 0, si[2] | 0, si[3] | 0);
+      this.skinWgt.push(sw[0] * inv, sw[1] * inv, sw[2] * inv, sw[3] * inv);
+    }
+    this.region.push(regionId);
+    this.chainU.push(cU);
+    this.chainAngle.push(cAng);
+    this.restPos.push(x, y, z);
+    return this.vertCount++;
+  }
+
+  addTri(a, b, c) { this.indices.push(a, b, c); }
+
+  toBufferGeometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    // UV2 / uv1 alias for aoMap compatibility in Three.js r180
+    g.setAttribute('uv1', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.skinIdx, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.skinWgt, 4));
+    g.setAttribute('aRegion', new THREE.Float32BufferAttribute(this.region, 1));
+    g.setAttribute('aChainU', new THREE.Float32BufferAttribute(this.chainU, 1));
+    g.setAttribute('aChainAngle', new THREE.Float32BufferAttribute(this.chainAngle, 1));
+    g.setAttribute('aRestPos', new THREE.Float32BufferAttribute(this.restPos, 3));
+    g.setIndex(this.indices);
+    g.computeVertexNormals();
+    return g;
+  }
+}
+
+// Compute smooth 4-bone influence weights by distance to bone segments
+function computeChainWeights(p, boneSegs, maxDist = 2.5, sharp = 2.6) {
+  const dists = [];
+  const ab = new THREE.Vector3(), ap = new THREE.Vector3(), q = new THREE.Vector3();
+  for (let i = 0; i < boneSegs.length; i++) {
+    const seg = boneSegs[i];
+    ab.subVectors(seg.b, seg.a);
+    const lenSq = ab.lengthSq();
+    let t = 0;
+    if (lenSq > 1e-6) {
+      ap.subVectors(p, seg.a);
+      t = clamp(ap.dot(ab) / lenSq, 0, 1);
+    }
+    q.copy(seg.a).addScaledVector(ab, t);
+    const d = Math.max(0.005, p.distanceTo(q) / (seg.radius || 1));
+    dists.push({ idx: seg.idx, w: 1 / Math.pow(d + 0.08, sharp) });
+  }
+  dists.sort((x, y) => y.w - x.w);
+  const si = [0, 0, 0, 0], sw = [0, 0, 0, 0];
+  let total = 0;
+  for (let k = 0; k < Math.min(4, dists.length); k++) {
+    si[k] = dists[k].idx;
+    sw[k] = dists[k].w;
+    total += sw[k];
+  }
+  if (total < 1e-6) { si[0] = boneSegs[0].idx; sw[0] = 1; }
+  return { si, sw };
+}
+
+// Loft an organic anatomical tube along a sequence of world control points
+function loftTube(collector, opts) {
+  const {
+    points, segsU, segsV, radiusFn, weightFn, regionFn,
+    uvScaleU = 2.0, uvScaleV = 2.0, upHint = new THREE.Vector3(0, 1, 0),
+    capStart = false, capEnd = false, chainRange = [0, 1],
+  } = opts;
+
+  const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.45);
+  const pts = [];
+  const tangents = [];
+  const rights = [];
+  const ups = [];
+
+  for (let i = 0; i <= segsU; i++) {
+    const t = i / segsU;
+    pts.push(curve.getPoint(t));
+    tangents.push(curve.getTangent(t).normalize());
+  }
+
+  // Parallel-transport frame initialization
+  let T0 = tangents[0];
+  let U0 = upHint.clone();
+  if (Math.abs(U0.dot(T0)) > 0.92) U0.set(1, 0, 0);
+  let R0 = new THREE.Vector3().crossVectors(U0, T0).normalize();
+  U0 = new THREE.Vector3().crossVectors(T0, R0).normalize();
+  rights.push(R0); ups.push(U0);
+
+  const q = new THREE.Quaternion();
+  for (let i = 1; i <= segsU; i++) {
+    q.setFromUnitVectors(tangents[i - 1], tangents[i]);
+    const R = rights[i - 1].clone().applyQuaternion(q);
+    // Gentle lock toward upHint when tangent is non-vertical to prevent roll drift
+    const T = tangents[i];
+    const hintDot = Math.abs(upHint.dot(T));
+    if (hintDot < 0.85) {
+      const targetR = new THREE.Vector3().crossVectors(upHint, T).normalize();
+      if (targetR.dot(R) < 0) targetR.negate();
+      R.lerp(targetR, 0.25).normalize();
+    }
+    R.addScaledVector(T, -R.dot(T)).normalize();
+    const U = new THREE.Vector3().crossVectors(T, R).normalize();
+    rights.push(R); ups.push(U);
+  }
+
+  const baseVert = collector.vertCount;
+  const stride = segsV + 1;
+  const posTmp = new THREE.Vector3();
+  const nTmp = new THREE.Vector3();
+
+  for (let i = 0; i <= segsU; i++) {
+    const u = i / segsU;
+    const cU = lerp(chainRange[0], chainRange[1], u);
+    const C = pts[i], R = rights[i], U = ups[i];
+    for (let j = 0; j <= segsV; j++) {
+      const fracV = j / segsV;
+      const ang = fracV * Math.PI * 2; // 0 = right, PI/2 = dorsal/up, PI = left, 3PI/2 = ventral/down
+      const rInfo = radiusFn(u, ang);
+      const rx = typeof rInfo === 'number' ? rInfo : rInfo.r;
+      const offsetY = (typeof rInfo === 'object' && rInfo.dy) ? rInfo.dy : 0;
+      const offsetX = (typeof rInfo === 'object' && rInfo.dx) ? rInfo.dx : 0;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      posTmp.copy(C).addScaledVector(R, ca * rx + offsetX).addScaledVector(U, sa * rx + offsetY);
+      nTmp.set(0, 0, 0).addScaledVector(R, ca).addScaledVector(U, sa).normalize();
+      const { si, sw } = weightFn(posTmp, u, ang);
+      const reg = regionFn ? regionFn(u, ang) : 0;
+      collector.addVertex(
+        posTmp.x, posTmp.y, posTmp.z,
+        nTmp.x, nTmp.y, nTmp.z,
+        fracV * uvScaleV, u * uvScaleU,
+        si, sw, reg, cU, ang
+      );
+    }
+  }
+
+  for (let i = 0; i < segsU; i++) {
+    for (let j = 0; j < segsV; j++) {
+      const a = baseVert + i * stride + j;
+      const b = baseVert + i * stride + (j + 1);
+      const c = baseVert + (i + 1) * stride + j;
+      const d = baseVert + (i + 1) * stride + (j + 1);
+      // Outward winding verified: (+U) x (+T) = +R
+      collector.addTri(a, b, c);
+      collector.addTri(b, d, c);
+    }
+  }
+
+  if (capStart) {
+    const p0 = pts[0], n0 = tangents[0].clone().negate();
+    const { si, sw } = weightFn(p0, 0, 0);
+    const center = collector.addVertex(p0.x, p0.y, p0.z, n0.x, n0.y, n0.z, 0.5, 0, si, sw, regionFn ? regionFn(0, 0) : 0, chainRange[0], 0);
+    for (let j = 0; j < segsV; j++) collector.addTri(center, baseVert + j + 1, baseVert + j);
+  }
+  if (capEnd) {
+    const pe = pts[segsU], ne = tangents[segsU];
+    const { si, sw } = weightFn(pe, 1, 0);
+    const center = collector.addVertex(pe.x, pe.y, pe.z, ne.x, ne.y, ne.z, 0.5, 1, si, sw, regionFn ? regionFn(1, 0) : 0, chainRange[1], 0);
+    const last = baseVert + segsU * stride;
+    for (let j = 0; j < segsV; j++) collector.addTri(center, last + j, last + j + 1);
+  }
+}
+
+// Add an attached curved spike / horn / claw / dorsal fin with exact bone binding
+function addCurvedCone(collector, opts) {
+  const { points, segsU = 10, segsV = 8, baseR = 0.14, tipR = 0.008, ridgeAmp = 0.08, ridgeFreq = 9,
+    weightFn, regionId = 4, upHint = new THREE.Vector3(0, 1, 0), flattenX = 1.0, uvScaleU = 1.0 } = opts;
+  loftTube(collector, {
+    points, segsU, segsV, upHint, capEnd: true, capStart: true, uvScaleU, uvScaleV: 1.0,
+    radiusFn: (u, ang) => {
+      const taper = Math.pow(1.0 - u, 0.88);
+      const rBase = lerp(baseR, tipR, 1.0 - taper);
+      const ring = ridgeAmp > 0 ? (1.0 + Math.sin(u * ridgeFreq * Math.PI * 2) * ridgeAmp * (1.0 - u * 0.5)) : 1.0;
+      const flat = Math.abs(Math.cos(ang)) * (flattenX - 1.0) + 1.0;
+      return rBase * ring * flat;
+    },
+    weightFn,
+    regionFn: () => regionId,
+  });
+}
+
+// ============================================================================
+// 6. Procedural Western Dragon Generator
+//    Genome -> Skeleton (156 bones) -> Skinned Surface -> Attached Details
+// ============================================================================
+function buildDragonRig(genome, texBundle, quality) {
+  const rng = mulberry32(genome.seed | 0);
+  const pal = PALETTES[genome.palette] || PALETTES.obsidian;
+  const gBulk = genome.bulk;
+  const gNeck = genome.neckLength;
+  const gTail = genome.tailLength;
+  const gWing = genome.wingspan;
+  const gHornC = genome.hornCurvature;
+  const gSpineH = genome.spineHeight;
+
+  const bones = [];
+  const boneMap = {};
+  const heroGroup = new THREE.Group();
+  heroGroup.name = 'DragonHero';
+
+  function addBone(name, parent, wx, wy, wz, meta = {}) {
+    const b = new THREE.Bone();
+    b.name = name;
+    b.userData = { worldRest: new THREE.Vector3(wx, wy, wz), ...meta };
+    if (parent) {
+      b.position.set(
+        wx - parent.userData.worldRest.x,
+        wy - parent.userData.worldRest.y,
+        wz - parent.userData.worldRest.z
+      );
+      parent.add(b);
+    } else {
+      b.position.set(wx, wy, wz);
+      heroGroup.add(b);
+    }
+    b.userData.restPos = b.position.clone();
+    b.userData.restQuat = b.quaternion.clone();
+    b.userData.index = bones.length;
+    bones.push(b);
+    boneMap[name] = b;
+    return b;
+  }
+
+  // ---- 6A. Skeleton Construction (~156 articulated bones!) ----
+  const root = addBone('root', null, 0, 0, 0);
+  const pelvis = addBone('pelvis', root, 0, 2.08, -1.05);
+
+  // Spine & ribcage (7 bones)
+  const spinePts = [
+    [0, 2.08, -1.05], [0, 2.16, -0.58], [0, 2.24, -0.10], [0, 2.34, 0.42],
+    [0, 2.40, 0.92], [0, 2.44, 1.38], [0, 2.48, 1.76],
+  ];
+  const spine = [];
+  let prev = pelvis;
+  for (let i = 0; i < spinePts.length; i++) {
+    const b = addBone(`spine_${i}`, prev, spinePts[i][0], spinePts[i][1], spinePts[i][2]);
+    spine.push(b); prev = b;
+  }
+  const ribL = addBone('rib_L', spine[3], 0.72 * gBulk, 2.16, 0.60);
+  const ribR = addBone('rib_R', spine[3], -0.72 * gBulk, 2.16, 0.60);
+  const chestHeart = addBone('chest_heart', spine[4], 0, 1.88, 1.05);
+
+  // Neck chain (9 bones — graceful S-curve!)
+  const neck = [];
+  prev = spine[6];
+  const neckBase = new THREE.Vector3(0, 2.48, 1.76);
+  const neckNodes = [
+    [0, 2.66, 2.05], [0, 2.95, 2.26], [0, 3.30, 2.40], [0, 3.68, 2.48],
+    [0, 4.02, 2.60], [0, 4.30, 2.80], [0, 4.48, 3.06], [0, 4.56, 3.34],
+    [0, 4.54, 3.62],
+  ];
+  for (let i = 0; i < neckNodes.length; i++) {
+    const nx = neckNodes[i][0];
+    const ny = neckBase.y + (neckNodes[i][1] - neckBase.y) * gNeck;
+    const nz = neckBase.z + (neckNodes[i][2] - neckBase.z) * gNeck;
+    const b = addBone(`neck_${i}`, prev, nx, ny, nz);
+    neck.push(b); prev = b;
+  }
+  const throatSac = addBone('throat_sac', neck[3], 0, neck[3].userData.worldRest.y - 0.34 * gBulk, neck[3].userData.worldRest.z + 0.14);
+
+  // Skull, jaw, tongue (4), eyes (2), eyelids (4), nostrils (2)
+  const hPos = neck[8].userData.worldRest.clone().add(new THREE.Vector3(0, 0.04, 0.24));
+  const head = addBone('head', neck[8], hPos.x, hPos.y, hPos.z);
+  const jaw = addBone('jaw', head, hPos.x, hPos.y - 0.16, hPos.z + 0.12);
+  const tongue = [];
+  prev = jaw;
+  for (let i = 0; i < 4; i++) {
+    prev = addBone(`tongue_${i}`, prev, hPos.x, hPos.y - 0.15, hPos.z + 0.26 + i * 0.18);
+    tongue.push(prev);
+  }
+  const eyeL = addBone('eye_L', head, hPos.x + 0.25, hPos.y + 0.11, hPos.z + 0.36);
+  const eyeR = addBone('eye_R', head, hPos.x - 0.25, hPos.y + 0.11, hPos.z + 0.36);
+  const eyelidUpL = addBone('eyelid_up_L', head, hPos.x + 0.25, hPos.y + 0.11, hPos.z + 0.36);
+  const eyelidLoL = addBone('eyelid_lo_L', head, hPos.x + 0.25, hPos.y + 0.11, hPos.z + 0.36);
+  const eyelidUpR = addBone('eyelid_up_R', head, hPos.x - 0.25, hPos.y + 0.11, hPos.z + 0.36);
+  const eyelidLoR = addBone('eyelid_lo_R', head, hPos.x - 0.25, hPos.y + 0.11, hPos.z + 0.36);
+  const nostrilL = addBone('nostril_L', head, hPos.x + 0.11, hPos.y + 0.05, hPos.z + 1.08);
+  const nostrilR = addBone('nostril_R', head, hPos.x - 0.11, hPos.y + 0.05, hPos.z + 1.08);
+
+  // Tail chain (22 bones sweeping gracefully back & curving right!)
+  const tail = [];
+  prev = pelvis;
+  const tailLen = 6.9 * gTail;
+  for (let i = 0; i < 22; i++) {
+    const t = (i + 1) / 22;
+    const z = -1.15 - t * tailLen;
+    const x = Math.sin(t * Math.PI * 1.42) * 1.45 * (t > 0.12 ? 1 : t / 0.12);
+    const y = lerp(2.04, 0.24, Math.pow(t, 0.62)) + Math.sin(t * Math.PI * 2.0) * 0.22 * (1 - t * 0.6);
+    const b = addBone(`tail_${i}`, prev, x, Math.max(0.18, y), z);
+    tail.push(b); prev = b;
+  }
+
+  // 4 Muscular Legs with analytic 2-bone IK dimensions stored in userData
+  const legDefs = [
+    { name: 'FL', side: 1, parent: spine[4], hip: [0.80 * gBulk, 2.02, 1.08], foot: [1.02, 0.20, 1.72], len1: 1.24, len2: 1.18, kneeDir: -1 },
+    { name: 'FR', side: -1, parent: spine[4], hip: [-0.80 * gBulk, 2.02, 1.08], foot: [-1.02, 0.20, 1.72], len1: 1.24, len2: 1.18, kneeDir: -1 },
+    { name: 'HL', side: 1, parent: pelvis, hip: [0.76 * gBulk, 1.98, -0.92], foot: [1.08, 0.20, -0.68], len1: 1.32, len2: 1.26, kneeDir: 1 },
+    { name: 'HR', side: -1, parent: pelvis, hip: [-0.76 * gBulk, 1.98, -0.92], foot: [-1.08, 0.20, -0.68], len1: 1.32, len2: 1.26, kneeDir: 1 },
+  ];
+  const legs = {};
+  for (const ld of legDefs) {
+    const sc = addBone(`${ld.name}_hip`, ld.parent, ld.hip[0], ld.hip[1], ld.hip[2]);
+    // Mid-joint in standing pose (elbow back for front, knee forward for hind)
+    const midY = (ld.hip[1] + ld.foot[1]) * 0.5 + 0.12;
+    const midZ = (ld.hip[2] + ld.foot[2]) * 0.5 + ld.kneeDir * 0.52;
+    const midX = lerp(ld.hip[0], ld.foot[0], 0.58) + ld.side * 0.08;
+    const upper = addBone(`${ld.name}_upper`, sc, ld.hip[0], ld.hip[1], ld.hip[2]);
+    const lower = addBone(`${ld.name}_lower`, upper, midX, midY, midZ);
+    const foot = addBone(`${ld.name}_foot`, lower, ld.foot[0], ld.foot[1], ld.foot[2]);
+    const toes = [];
+    const toeAngles = [-0.42, -0.14, 0.16, 0.48];
+    for (let ti = 0; ti < 4; ti++) {
+      const ta = toeAngles[ti] * ld.side;
+      const dx = Math.sin(ta), dz = Math.cos(ta);
+      const t0 = addBone(`${ld.name}_toe_${ti}_0`, foot, ld.foot[0] + dx * 0.16, ld.foot[1] - 0.02, ld.foot[2] + dz * 0.22);
+      const t1 = addBone(`${ld.name}_toe_${ti}_1`, t0, ld.foot[0] + dx * 0.40, ld.foot[1] - 0.07, ld.foot[2] + dz * 0.44);
+      toes.push([t0, t1]);
+    }
+    legs[ld.name] = { def: ld, scapula: sc, upper, lower, foot, toes, restFoot: new THREE.Vector3(...ld.foot) };
+  }
+
+  // 2 Articulated Bat Wings (22 bones each = 44 bones!)
+  // Bind pose has wings broadly spread outward (~18m wingspan!) for untangled membrane lofting
+  const wings = {};
+  for (const side of [1, -1]) {
+    const wName = side === 1 ? 'L' : 'R';
+    const sx = (v) => side * v * gWing;
+    const sy = (v) => v;
+    const sz = (v) => v;
+    const wScap = addBone(`wing_${wName}_scapula`, spine[4], side * 0.66 * gBulk, 2.40, 1.18);
+    const wHum = addBone(`wing_${wName}_humerus`, wScap, side * 1.12 * gBulk, 2.66, 1.05);
+    const wFore = addBone(`wing_${wName}_forearm`, wHum, sx(2.75), sy(3.12), sz(0.32));
+    const wWrist = addBone(`wing_${wName}_wrist`, wFore, sx(5.15), sy(4.12), sz(1.48));
+    const thumb0 = addBone(`wing_${wName}_thumb_0`, wWrist, sx(5.32), sy(4.42), sz(1.92));
+    const thumb1 = addBone(`wing_${wName}_thumb_1`, thumb0, sx(5.48), sy(4.78), sz(2.38));
+
+    const fingerDefs = [
+      // Digit II (leading index)
+      [[6.65, 4.55, 1.08], [7.90, 4.78, 0.54], [8.80, 4.82, 0.04], [9.25, 4.68, -0.38]],
+      // Digit III (longest middle)
+      [[6.45, 4.16, 0.28], [7.62, 4.08, -0.88], [8.42, 3.86, -1.96], [8.82, 3.56, -2.86]],
+      // Digit IV (ring)
+      [[5.88, 3.70, -0.25], [6.56, 3.44, -1.56], [6.98, 3.12, -2.82], [7.15, 2.74, -3.76]],
+      // Digit V (pinky, anchors trailing body sail!)
+      [[5.05, 3.24, -0.28], [5.00, 2.82, -1.48], [4.76, 2.40, -2.62], [4.42, 1.98, -3.48]],
+    ];
+    const fingers = [];
+    for (let fi = 0; fi < fingerDefs.length; fi++) {
+      const ch = [];
+      let fp = wWrist;
+      for (let pi = 0; pi < 4; pi++) {
+        const pt = fingerDefs[fi][pi];
+        fp = addBone(`wing_${wName}_f${fi}_${pi}`, fp, sx(pt[0]), sy(pt[1]), sz(pt[2]));
+        ch.push(fp);
+      }
+      fingers.push(ch);
+    }
+    wings[wName] = { side, scapula: wScap, humerus: wHum, forearm: wFore, wrist: wWrist, thumb: [thumb0, thumb1], fingers };
+  }
+
+  heroGroup.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(bones);
+  skeleton.calculateInverses();
+
+  // ---- Build Bone Segments for Smooth Automatic Skin Weighting ----
+  const segList = [];
+  for (let i = 0; i < bones.length; i++) {
+    const b = bones[i];
+    if (!b.parent || !b.parent.isBone || b.name.startsWith('eye') || b.name.startsWith('nostril') || b.name.startsWith('tongue')) continue;
+    segList.push({
+      idx: i, name: b.name,
+      a: b.parent.userData.worldRest,
+      b: b.userData.worldRest,
+      radius: b.name.includes('spine') ? 0.95 : (b.name.includes('neck') ? 0.52 : (b.name.includes('tail') ? 0.34 : 0.42)),
+    });
+  }
+  const coreSegs = segList.filter((s) => s.name.includes('spine') || s.name === 'pelvis' || s.name.includes('neck_0') || s.name.includes('neck_1'));
+  const neckSegs = segList.filter((s) => s.name.includes('neck') || s.name === 'spine_6' || s.name === 'head');
+  const tailSegs = segList.filter((s) => s.name.includes('tail') || s.name === 'pelvis' || s.name === 'spine_0');
+
+  // Helper to return exact bone index tuple
+  const bw = (bone, w = 1) => ({ si: [bone.userData.index, 0, 0, 0], sw: [w, 0, 0, 0] });
+  const bw2 = (b0, w0, b1, w1) => ({ si: [b0.userData.index, b1.userData.index, 0, 0], sw: [w0, w1, 0, 0] });
+
+  // ---- 6B. Continuous Lofted Organic Body, Head, Limbs, Tail ----
+  const bodyCol = new GeoCollector();
+  const detailCol = new GeoCollector(); // horns, claws, dorsal spines, teeth, keratin
+  const scuteCol = new GeoCollector(); // ventral belly/throat armor plates
+  const gumCol = new GeoCollector(); // wet gums & tongue
+  const wingBoneCol = new GeoCollector(); // wing finger bones & arm struts
+  const membraneCol = new GeoCollector(); // translucent scalloped bat-wing sails
+
+  // Torso (Pelvis -> Chest -> Shoulders -> Neck Base)
+  const torsoPts = [
+    new THREE.Vector3(0, 2.02, -1.52),
+    new THREE.Vector3(0, 2.08, -1.02),
+    new THREE.Vector3(0, 2.18, -0.45),
+    new THREE.Vector3(0, 2.30, 0.18),
+    new THREE.Vector3(0, 2.38, 0.85),
+    new THREE.Vector3(0, 2.44, 1.42),
+    new THREE.Vector3(0, 2.48, 1.82),
+  ];
+  loftTube(bodyCol, {
+    points: torsoPts, segsU: 34, segsV: 24, uvScaleU: 5.5, uvScaleV: 4.5,
+    capStart: true, chainRange: [0.0, 0.36],
+    radiusFn: (u, ang) => {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      // Iconic muscular western dragon: deep keel barrel chest, narrow waist, powerful haunches
+      const chest = Math.exp(-Math.pow((u - 0.68) / 0.25, 2)) * 0.42;
+      const haunch = Math.exp(-Math.pow((u - 0.16) / 0.16, 2)) * 0.18;
+      const waist = -Math.exp(-Math.pow((u - 0.38) / 0.14, 2)) * 0.10;
+      const env = (0.48 + chest + haunch + waist) * smoothstep(0.0, 0.1, u) * gBulk;
+      const width = 0.84 + 0.12 * chest;
+      const height = 1.06 + (sa < 0 ? 0.18 * chest : 0.04); // deeper sternum keel
+      const dorsalKeel = Math.pow(Math.max(0, sa), 6) * 0.07;
+      const flatBelly = sa < -0.3 ? -Math.abs(sa + 0.3) * 0.08 : 0;
+      const rx = Math.hypot(ca * width, sa * height) * env + dorsalKeel + flatBelly;
+      const ribBump = Math.sin(u * 26) * 0.012 * Math.max(0, Math.abs(ca) - 0.3) * chest;
+      return { r: Math.max(0.14, rx + ribBump), dy: sa < 0 ? -chest * 0.14 : 0 };
+    },
+    weightFn: (p) => computeChainWeights(p, coreSegs, 2.2, 2.8),
+    regionFn: (u, ang) => (Math.sin(ang) < -0.52 ? 1 : 0),
+  });
+
+  // Neck (seamless transition from torso socket to skull base)
+  const neckLoftPts = [spine[5].userData.worldRest.clone(), ...neck.map((b) => b.userData.worldRest.clone())];
+  loftTube(bodyCol, {
+    points: neckLoftPts, segsU: 30, segsV: 20, uvScaleU: 6.0, uvScaleV: 2.8,
+    chainRange: [0.34, 0.85],
+    radiusFn: (u, ang) => {
+      const sa = Math.sin(ang), ca = Math.cos(ang);
+      const rBase = lerp(0.56, 0.31, Math.pow(u, 0.72)) * gBulk;
+      const throat = sa < -0.2 ? (1.0 + Math.sin(u * Math.PI) * 0.18) : 1.0;
+      const crest = Math.pow(Math.max(0, sa), 5) * 0.06;
+      const muscular = (1.0 + Math.abs(ca) * 0.08);
+      return rBase * throat * muscular + crest;
+    },
+    weightFn: (p) => computeChainWeights(p, neckSegs, 1.8, 2.8),
+    regionFn: (u, ang) => (Math.sin(ang) < -0.5 ? 1 : 0),
+  });
+
+  // Sculpted Skull & Upper Snout
+  const skullPts = [
+    hPos.clone().add(new THREE.Vector3(0, 0.02, -0.26)),
+    hPos.clone().add(new THREE.Vector3(0, 0.07, 0.08)),
+    hPos.clone().add(new THREE.Vector3(0, 0.06, 0.38)),
+    hPos.clone().add(new THREE.Vector3(0, 0.02, 0.72)),
+    hPos.clone().add(new THREE.Vector3(0, 0.02, 1.04)),
+    hPos.clone().add(new THREE.Vector3(0, -0.02, 1.24)),
+  ];
+  loftTube(bodyCol, {
+    points: skullPts, segsU: 18, segsV: 18, uvScaleU: 2.8, uvScaleV: 2.2,
+    capStart: true, capEnd: true, chainRange: [0.85, 1.0],
+    radiusFn: (u, ang) => {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const width = lerp(0.36, 0.13, Math.pow(u, 0.8)) * (u < 0.35 ? 1.15 : 1.0);
+      const height = lerp(0.30, 0.11, Math.pow(u, 0.85));
+      // Brow ridge bump around u=0.35..0.52, nostril flare around u=0.82
+      const brow = Math.exp(-Math.pow((u - 0.42) / 0.12, 2)) * Math.max(0, sa) * Math.abs(ca) * 0.16;
+      const eyeDip = -Math.exp(-Math.pow((u - 0.44) / 0.10, 2)) * Math.pow(Math.max(0, Math.abs(ca) - 0.65), 1.2) * 0.14;
+      const nostril = Math.exp(-Math.pow((u - 0.82) / 0.08, 2)) * Math.max(0, ca * ca * 0.8 + sa * 0.4) * 0.065;
+      const flatPalate = sa < -0.35 ? -0.055 * (1 - u * 0.4) : 0;
+      return Math.max(0.06, Math.hypot(ca * width, sa * height) + brow + eyeDip + nostril + flatPalate);
+    },
+    weightFn: (p, u) => (u < 0.18 ? bw2(head, 0.72, neck[8], 0.28) : bw(head)),
+    regionFn: (u, ang) => (Math.sin(ang) < -0.58 ? 6 : 0),
+  });
+
+  // Lower Jaw (hinged to `jaw` bone for ferocious gape!)
+  const jawPts = [
+    hPos.clone().add(new THREE.Vector3(0, -0.14, 0.04)),
+    hPos.clone().add(new THREE.Vector3(0, -0.18, 0.36)),
+    hPos.clone().add(new THREE.Vector3(0, -0.17, 0.72)),
+    hPos.clone().add(new THREE.Vector3(0, -0.12, 1.05)),
+    hPos.clone().add(new THREE.Vector3(0, -0.08, 1.20)),
+  ];
+  loftTube(bodyCol, {
+    points: jawPts, segsU: 14, segsV: 14, uvScaleU: 2.2, uvScaleV: 1.8,
+    capStart: true, capEnd: true, chainRange: [0.88, 1.0],
+    radiusFn: (u, ang) => {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const w = lerp(0.27, 0.09, Math.pow(u, 0.88));
+      const h = lerp(0.13, 0.06, u);
+      const topFlat = sa > 0.2 ? -0.04 : 0;
+      return Math.max(0.045, Math.hypot(ca * w, sa * h) + topFlat);
+    },
+    weightFn: () => bw(jaw),
+    regionFn: (u, ang) => (Math.sin(ang) > 0.35 ? 6 : 1),
+  });
+
+  // Tail (long muscular serpentine taper!)
+  const tailLoftPts = [pelvis.userData.worldRest.clone(), ...tail.map((b) => b.userData.worldRest.clone())];
+  loftTube(bodyCol, {
+    points: tailLoftPts, segsU: 46, segsV: 16, uvScaleU: 12.0, uvScaleV: 2.2,
+    capEnd: true, chainRange: [0.0, 0.0],
+    radiusFn: (u, ang) => {
+      const sa = Math.sin(ang), ca = Math.cos(ang);
+      const r = lerp(0.47, 0.042, Math.pow(u, 0.62)) * gBulk;
+      const dorsal = Math.pow(Math.max(0, sa), 5) * 0.04 * (1 - u);
+      return r * (0.94 + Math.abs(sa) * 0.14) + dorsal;
+    },
+    weightFn: (p) => computeChainWeights(p, tailSegs, 1.6, 2.8),
+    regionFn: (u, ang) => (Math.sin(ang) < -0.52 ? 1 : 0),
+  });
+
+  // Barbed Spade Tail Tip Blade
+  const tTip = tail[21].userData.worldRest;
+  const tPrev = tail[19].userData.worldRest;
+  const tDir = new THREE.Vector3().subVectors(tTip, tPrev).normalize();
+  const tSide = new THREE.Vector3().crossVectors(tDir, new THREE.Vector3(0, 1, 0)).normalize();
+  for (const s of [1, -1]) {
+    addCurvedCone(detailCol, {
+      points: [
+        tTip.clone().addScaledVector(tDir, -0.52),
+        tTip.clone().addScaledVector(tDir, -0.18).addScaledVector(tSide, s * 0.34),
+        tTip.clone().addScaledVector(tDir, 0.30).addScaledVector(tSide, s * 0.16),
+        tTip.clone().addScaledVector(tDir, 0.62),
+      ],
+      segsU: 8, segsV: 6, baseR: 0.075, tipR: 0.008, ridgeAmp: 0.04, flattenX: 0.35,
+      weightFn: () => bw(tail[21]), regionId: 4,
+    });
+  }
+  addCurvedCone(detailCol, {
+    points: [tTip.clone().addScaledVector(tDir, -0.15), tTip.clone().addScaledVector(tDir, 0.45), tTip.clone().addScaledVector(tDir, 0.92)],
+    segsU: 8, segsV: 6, baseR: 0.08, tipR: 0.006, ridgeAmp: 0.06,
+    weightFn: () => bw(tail[21]), regionId: 4,
+  });
+
+  // 4 Muscular Legs & Toes with Curved Obsidian Talons
+  for (const ld of legDefs) {
+    const leg = legs[ld.name];
+    const hipW = leg.upper.userData.worldRest;
+    const midW = leg.lower.userData.worldRest;
+    const footW = leg.foot.userData.worldRest;
+    // Anchor deep inside torso so shoulders & haunches never separate
+    const socket = hipW.clone().add(new THREE.Vector3(-ld.side * 0.34, 0.24, 0));
+    const isHind = ld.name.startsWith('H');
+    const limbSegs = [
+      { idx: (isHind ? pelvis : spine[4]).userData.index, a: socket, b: hipW, radius: 0.65 },
+      { idx: leg.upper.userData.index, a: hipW, b: midW, radius: 0.48 },
+      { idx: leg.lower.userData.index, a: midW, b: footW, radius: 0.34 },
+      { idx: leg.foot.userData.index, a: footW, b: footW.clone().add(new THREE.Vector3(0, 0, 0.25)), radius: 0.28 },
+    ];
+    loftTube(bodyCol, {
+      points: [socket, hipW, midW, footW], segsU: 22, segsV: 14, uvScaleU: 4.0, uvScaleV: 2.2,
+      capStart: true, capEnd: true, upHint: new THREE.Vector3(0, 0, 1), chainRange: [0, 0],
+      radiusFn: (u) => {
+        const thigh = isHind ? Math.exp(-Math.pow((u - 0.28) / 0.22, 2)) * 0.22 : Math.exp(-Math.pow((u - 0.26) / 0.22, 2)) * 0.16;
+        const calf = Math.exp(-Math.pow((u - 0.68) / 0.16, 2)) * 0.08;
+        return (lerp(0.46, 0.17, Math.pow(u, 0.72)) + thigh + calf) * gBulk;
+      },
+      weightFn: (p) => computeChainWeights(p, limbSegs, 1.5, 3.0),
+      regionFn: () => 0,
+    });
+    // Elbow / Hock spur spike
+    const spurDir = new THREE.Vector3(0, 0.06, isHind ? -0.45 : -0.42);
+    addCurvedCone(detailCol, {
+      points: [midW.clone(), midW.clone().addScaledVector(spurDir, 0.55), midW.clone().add(spurDir)],
+      segsU: 6, segsV: 6, baseR: 0.065, tipR: 0.008, ridgeAmp: 0.08,
+      weightFn: () => bw(leg.lower), regionId: 4,
+    });
+    // 4 Articulated Toes + Curved Claws
+    for (let ti = 0; ti < 4; ti++) {
+      const [t0, t1] = leg.toes[ti];
+      const p0 = footW.clone().add(new THREE.Vector3(0, -0.02, 0.04));
+      const p1 = t0.userData.worldRest;
+      const p2 = t1.userData.worldRest;
+      const toeDir = new THREE.Vector3().subVectors(p2, p1).normalize();
+      loftTube(bodyCol, {
+        points: [p0, p1, p2], segsU: 6, segsV: 8, uvScaleU: 1.4, uvScaleV: 1.2,
+        capEnd: true, chainRange: [0, 0],
+        radiusFn: (u) => lerp(0.085, 0.052, u) * gBulk,
+        weightFn: (p, u) => (u < 0.5 ? bw2(leg.foot, 0.4, t0, 0.6) : bw2(t0, 0.35, t1, 0.65)),
+        regionFn: () => 0,
+      });
+      // Dramatic curved obsidian claw gripping rock!
+      addCurvedCone(detailCol, {
+        points: [
+          p2.clone().addScaledVector(toeDir, -0.02),
+          p2.clone().addScaledVector(toeDir, 0.16).add(new THREE.Vector3(0, 0.03, 0)),
+          p2.clone().addScaledVector(toeDir, 0.34).add(new THREE.Vector3(0, -0.10, 0)),
+        ],
+        segsU: 7, segsV: 6, baseR: 0.052 * gBulk, tipR: 0.007, ridgeAmp: 0.05,
+        weightFn: () => bw(t1), regionId: 4,
+      });
+    }
+  }
+
+  // ---- 6C. Articulated Bat Wings: Arm/Finger Struts + Scalloped Translucent Membranes ----
+  for (const wName of ['L', 'R']) {
+    const w = wings[wName];
+    const side = w.side;
+    const sc = w.scapula.userData.worldRest;
+    const hu = w.humerus.userData.worldRest;
+    const fo = w.forearm.userData.worldRest;
+    const wr = w.wrist.userData.worldRest;
+
+    // Muscular wing arm struts
+    const armSegs = [
+      { idx: spine[4].userData.index, a: sc.clone().add(new THREE.Vector3(-side * 0.35, -0.1, 0)), b: sc, radius: 0.5 },
+      { idx: w.humerus.userData.index, a: sc, b: hu, radius: 0.38 },
+      { idx: w.forearm.userData.index, a: hu, b: fo, radius: 0.28 },
+      { idx: w.wrist.userData.index, a: fo, b: wr, radius: 0.20 },
+    ];
+    loftTube(wingBoneCol, {
+      points: [sc.clone().add(new THREE.Vector3(-side * 0.25, -0.05, 0)), hu, fo, wr],
+      segsU: 20, segsV: 12, uvScaleU: 4.5, uvScaleV: 1.8, capEnd: true, chainRange: [0, 0],
+      radiusFn: (u) => lerp(0.32, 0.135, Math.pow(u, 0.65)) * gBulk,
+      weightFn: (p) => computeChainWeights(p, armSegs, 1.2, 3.0),
+      regionFn: () => 0,
+    });
+
+    // Hooked Wing-Thumb Talon at Wrist Apex
+    const th0 = w.thumb[0].userData.worldRest;
+    const th1 = w.thumb[1].userData.worldRest;
+    addCurvedCone(detailCol, {
+      points: [
+        wr.clone(), th0.clone(), th1.clone(),
+        th1.clone().add(new THREE.Vector3(side * 0.12, 0.22, 0.38)),
+      ],
+      segsU: 8, segsV: 7, baseR: 0.088, tipR: 0.008, ridgeAmp: 0.07,
+      weightFn: (p, u) => (u < 0.4 ? bw(w.wrist) : (u < 0.72 ? bw(w.thumb[0]) : bw(w.thumb[1]))),
+      regionId: 4,
+    });
+
+    // 4 Articulated Long Bat Finger Struts
+    for (let fi = 0; fi < 4; fi++) {
+      const fChain = w.fingers[fi];
+      const fPts = [wr.clone(), ...fChain.map((b) => b.userData.worldRest.clone())];
+      const fSegs = [
+        { idx: w.wrist.userData.index, a: fo, b: wr, radius: 0.2 },
+        ...fChain.map((fb, pi) => ({
+          idx: fb.userData.index, a: fPts[pi], b: fPts[pi + 1], radius: 0.12,
+        })),
+      ];
+      loftTube(wingBoneCol, {
+        points: fPts, segsU: 16, segsV: 8, uvScaleU: 4.0, uvScaleV: 1.0, capEnd: true, chainRange: [0, 0],
+        radiusFn: (u) => lerp(fi === 0 ? 0.095 : 0.074, 0.022, Math.pow(u, 0.72)),
+        weightFn: (p) => computeChainWeights(p, fSegs, 0.9, 3.4),
+        regionFn: () => 0,
+      });
+    }
+
+    // Helper: Build a smooth curved, concave-scalloped wing membrane quad grid between two chains!
+    function addMembraneWeb(chainA, bonesA, chainB, bonesB, scallopDepth = 0.24, segsU = 10, segsV = 14) {
+      const cA = new THREE.CatmullRomCurve3(chainA);
+      const cB = new THREE.CatmullRomCurve3(chainB);
+      const baseV = membraneCol.vertCount;
+      const stride = segsV + 1;
+      const tmp = new THREE.Vector3();
+
+      function sampleBoneWeightOnChain(cPts, bArr, t) {
+        const idxF = clamp(t, 0, 1) * (bArr.length - 1);
+        const i0 = Math.floor(idxF), i1 = Math.min(bArr.length - 1, i0 + 1);
+        const f = idxF - i0;
+        return { b0: bArr[i0], w0: 1 - f, b1: bArr[i1], w1: f };
+      }
+
+      for (let i = 0; i <= segsU; i++) {
+        const u = i / segsU; // 0 = chainA, 1 = chainB
+        for (let j = 0; j <= segsV; j++) {
+          const v = j / segsV; // 0 = wrist/root, 1 = trailing scalloped edge
+          const pA = cA.getPoint(v);
+          const pB = cB.getPoint(v);
+          tmp.lerpVectors(pA, pB, u);
+          // Concave bat-wing scallop pulled back toward wrist/root on trailing edge!
+          const arch = Math.sin(u * Math.PI);
+          const scPull = arch * Math.pow(v, 2.0) * scallopDepth;
+          const pRoot = new THREE.Vector3().lerpVectors(chainA[0], chainB[0], u);
+          tmp.lerp(pRoot, clamp(scPull, 0, 0.45));
+          // Slight natural aerodynamic camber billow
+          tmp.y += arch * Math.sin(v * Math.PI) * 0.14;
+
+          const wa = sampleBoneWeightOnChain(chainA, bonesA, v);
+          const wb = sampleBoneWeightOnChain(chainB, bonesB, v);
+          const si = [wa.b0.userData.index, wa.b1.userData.index, wb.b0.userData.index, wb.b1.userData.index];
+          const sw = [wa.w0 * (1 - u), wa.w1 * (1 - u), wb.w0 * u, wb.w1 * u];
+          membraneCol.addVertex(tmp.x, tmp.y, tmp.z, 0, 1, 0, u, v, si, sw, 3, v, u * Math.PI);
+        }
+      }
+      for (let i = 0; i < segsU; i++) {
+        for (let j = 0; j < segsV; j++) {
+          const a = baseV + i * stride + j;
+          const b = baseV + i * stride + j + 1;
+          const c = baseV + (i + 1) * stride + j;
+          const d = baseV + (i + 1) * stride + j + 1;
+          if (side === 1) {
+            membraneCol.addTri(a, c, b);
+            membraneCol.addTri(b, c, d);
+          } else {
+            membraneCol.addTri(a, b, c);
+            membraneCol.addTri(b, d, c);
+          }
+        }
+      }
+    }
+
+    // Dactylopatagia (between adjacent fingers: 0→1, 1→2, 2→3)
+    for (let fi = 0; fi < 3; fi++) {
+      const fA = [wr.clone(), ...w.fingers[fi].map((b) => b.userData.worldRest.clone())];
+      const fB = [wr.clone(), ...w.fingers[fi + 1].map((b) => b.userData.worldRest.clone())];
+      const bA = [w.wrist, ...w.fingers[fi]];
+      const bB = [w.wrist, ...w.fingers[fi + 1]];
+      addMembraneWeb(fA, bA, fB, bB, 0.24 + fi * 0.04, 10, 14);
+    }
+
+    // Plagiopatagium (Main soaring sail: pinky finger -> flank -> hind hip -> tail base!)
+    const fPinky = [wr.clone(), ...w.fingers[3].map((b) => b.userData.worldRest.clone())];
+    const bPinky = [w.wrist, ...w.fingers[3]];
+    const bodyEdge = [
+      fo.clone(),
+      hu.clone().add(new THREE.Vector3(-side * 0.14, -0.08, -0.10)),
+      spine[4].userData.worldRest.clone().add(new THREE.Vector3(side * 0.52 * gBulk, -0.1, 0.0)),
+      spine[2].userData.worldRest.clone().add(new THREE.Vector3(side * 0.48 * gBulk, -0.12, -0.25)),
+      pelvis.userData.worldRest.clone().add(new THREE.Vector3(side * 0.42 * gBulk, -0.15, -0.2)),
+    ];
+    const bBody = [w.forearm, w.humerus, spine[4], spine[2], pelvis];
+    addMembraneWeb(fPinky, bPinky, bodyEdge, bBody, 0.34, 12, 16);
+
+    // Propatagium (subtle curved leading web between shoulder & wrist)
+    const leadA = [hu.clone(), fo.clone(), wr.clone()];
+    const leadB = [
+      sc.clone().add(new THREE.Vector3(0, 0.04, 0.16)),
+      fo.clone().add(new THREE.Vector3(-side * 0.12, 0.02, 0.72)),
+      wr.clone(),
+    ];
+    addMembraneWeb(leadA, [w.humerus, w.forearm, w.wrist], leadB, [w.scapula, w.forearm, w.wrist], 0.06, 6, 8);
+  }
+
+  // ---- 6D. Attached Detail: Ridged Curved Horns, Brow/Cheek Spikes, Spines, Teeth, Gums, Scutes ----
+  // Primary Swept-Back Ridged Keratin Horns
+  for (const side of [1, -1]) {
+    const base = hPos.clone().add(new THREE.Vector3(side * 0.24, 0.18, -0.05));
+    const hPts = [
+      base,
+      base.clone().add(new THREE.Vector3(side * 0.16, 0.26, -0.34)),
+      base.clone().add(new THREE.Vector3(side * 0.28 * gHornC, 0.42 * gHornC, -0.82)),
+      base.clone().add(new THREE.Vector3(side * 0.22 * gHornC, 0.62 * gHornC, -1.28)),
+      base.clone().add(new THREE.Vector3(side * 0.14 * gHornC, 0.90 * gHornC, -1.52)),
+    ];
+    addCurvedCone(detailCol, {
+      points: hPts, segsU: 16, segsV: 10, baseR: 0.125, tipR: 0.012, ridgeAmp: 0.12, ridgeFreq: 13,
+      weightFn: () => bw(head), regionId: 4, uvScaleU: 3.0,
+    });
+
+    // Secondary Horns & Cheek/Jaw Spikes (controlled by genome.hornCount!)
+    if (genome.hornCount >= 2) {
+      const b2 = hPos.clone().add(new THREE.Vector3(side * 0.31, 0.0, -0.06));
+      addCurvedCone(detailCol, {
+        points: [
+          b2,
+          b2.clone().add(new THREE.Vector3(side * 0.22, -0.04, -0.32)),
+          b2.clone().add(new THREE.Vector3(side * 0.34, 0.08, -0.72)),
+        ],
+        segsU: 10, segsV: 8, baseR: 0.072, tipR: 0.008, ridgeAmp: 0.09, ridgeFreq: 7,
+        weightFn: () => bw(head), regionId: 4,
+      });
+    }
+    if (genome.hornCount >= 3) {
+      const b3 = hPos.clone().add(new THREE.Vector3(side * 0.28, -0.14, 0.08));
+      addCurvedCone(detailCol, {
+        points: [
+          b3,
+          b3.clone().add(new THREE.Vector3(side * 0.20, -0.08, -0.24)),
+          b3.clone().add(new THREE.Vector3(side * 0.28, -0.02, -0.52)),
+        ],
+        segsU: 8, segsV: 6, baseR: 0.048, tipR: 0.007, ridgeAmp: 0.08,
+        weightFn: () => bw(jaw), regionId: 4,
+      });
+    }
+    // Fierce Brow Ridge Spikes
+    const br = hPos.clone().add(new THREE.Vector3(side * 0.24, 0.22, 0.30));
+    addCurvedCone(detailCol, {
+      points: [br, br.clone().add(new THREE.Vector3(side * 0.08, 0.12, -0.14)), br.clone().add(new THREE.Vector3(side * 0.12, 0.22, -0.26))],
+      segsU: 6, segsV: 6, baseR: 0.046, tipR: 0.007, ridgeAmp: 0.06,
+      weightFn: () => bw(head), regionId: 4,
+    });
+  }
+  // Curved Nasal Horn
+  addCurvedCone(detailCol, {
+    points: [
+      hPos.clone().add(new THREE.Vector3(0, 0.08, 1.02)),
+      hPos.clone().add(new THREE.Vector3(0, 0.22, 0.96)),
+      hPos.clone().add(new THREE.Vector3(0, 0.32, 0.80)),
+    ],
+    segsU: 7, segsV: 6, baseR: 0.052, tipR: 0.007, ridgeAmp: 0.07,
+    weightFn: () => bw(head), regionId: 4,
+  });
+
+  // Dorsal Spine Crest Blades (skull -> neck -> back -> tail tip!)
+  const dorsalNodes = [
+    ...neck.map((b, i) => ({ bone: b, p: b.userData.worldRest.clone().add(new THREE.Vector3(0, lerp(0.50, 0.28, i / 8) * gBulk, 0)), s: lerp(0.62, 0.36, i / 8) })),
+    ...spine.slice().reverse().map((b, i) => ({ bone: b, p: b.userData.worldRest.clone().add(new THREE.Vector3(0, 0.56 * gBulk, 0)), s: lerp(0.76, 0.52, i / 6) })),
+    ...tail.slice(0, 18).map((b, i) => ({ bone: b, p: b.userData.worldRest.clone().add(new THREE.Vector3(0, lerp(0.42, 0.10, i / 18) * gBulk, 0)), s: lerp(0.46, 0.14, i / 18) })),
+  ];
+  for (let i = 0; i < dorsalNodes.length; i++) {
+    const dn = dorsalNodes[i];
+    const h = dn.s * gSpineH * (0.85 + rng() * 0.28);
+    const backSweep = dn.bone.name.includes('neck') ? -0.34 : -0.44;
+    addCurvedCone(detailCol, {
+      points: [
+        dn.p.clone().add(new THREE.Vector3(0, -0.08, 0.04)),
+        dn.p.clone().add(new THREE.Vector3(0, h * 0.58, backSweep * h * 0.4)),
+        dn.p.clone().add(new THREE.Vector3(0, h, backSweep * h)),
+      ],
+      segsU: 6, segsV: 6, baseR: 0.072 * clamp(h * 1.4, 0.4, 1.3), tipR: 0.008,
+      ridgeAmp: 0.05, flattenX: 0.42,
+      weightFn: () => bw(dn.bone), regionId: 7,
+    });
+  }
+
+  // Sharp Curved Fangs, Teeth & Wet Crimson Gums + Articulated Forked Tongue
+  for (const side of [1, -1]) {
+    // Upper & lower teeth
+    for (let ti = 0; ti < 7; ti++) {
+      const f = ti / 6;
+      const z = hPos.z + lerp(1.12, 0.34, f);
+      const x = hPos.x + side * lerp(0.08, 0.22, f);
+      const isFang = ti === 0 || ti === 1;
+      const len = isFang ? 0.165 : lerp(0.09, 0.055, f);
+      const uBase = new THREE.Vector3(x, hPos.y - 0.04, z);
+      addCurvedCone(detailCol, {
+        points: [uBase, uBase.clone().add(new THREE.Vector3(0, -len * 0.6, -0.015)), uBase.clone().add(new THREE.Vector3(0, -len, -0.03))],
+        segsU: 4, segsV: 5, baseR: isFang ? 0.030 : 0.018, tipR: 0.004, ridgeAmp: 0,
+        weightFn: () => bw(head), regionId: 5,
+      });
+      const lBase = new THREE.Vector3(x * 0.88, hPos.y - 0.10, z - 0.04);
+      addCurvedCone(detailCol, {
+        points: [lBase, lBase.clone().add(new THREE.Vector3(0, len * 0.5, -0.01)), lBase.clone().add(new THREE.Vector3(0, len * 0.86, -0.02))],
+        segsU: 4, segsV: 5, baseR: isFang ? 0.026 : 0.016, tipR: 0.004, ridgeAmp: 0,
+        weightFn: () => bw(jaw), regionId: 5,
+      });
+    }
+    // Wet gums strip inside mouth
+    loftTube(gumCol, {
+      points: [
+        new THREE.Vector3(hPos.x + side * 0.20, hPos.y - 0.03, hPos.z + 0.32),
+        new THREE.Vector3(hPos.x + side * 0.14, hPos.y - 0.04, hPos.z + 0.72),
+        new THREE.Vector3(hPos.x + side * 0.07, hPos.y - 0.04, hPos.z + 1.08),
+      ],
+      segsU: 6, segsV: 6, radiusFn: () => 0.038,
+      weightFn: () => bw(head), regionFn: () => 6,
+    });
+  }
+  // Forked sinuous tongue bound to tongue_0..3!
+  const tPts = [jaw.userData.worldRest.clone().add(new THREE.Vector3(0, 0.04, 0.12)), ...tongue.map((b) => b.userData.worldRest.clone().add(new THREE.Vector3(0, 0.04, 0)))];
+  loftTube(gumCol, {
+    points: tPts, segsU: 12, segsV: 8, capEnd: true,
+    radiusFn: (u, ang) => lerp(0.082, 0.024, u) * (Math.abs(Math.cos(ang)) * 0.3 + 0.7),
+    weightFn: (p, u) => {
+      const idx = clamp(Math.floor(u * 3.9), 0, 3);
+      return bw(tongue[idx]);
+    },
+    regionFn: () => 6,
+  });
+
+  // Wide Overlapping Transverse Ventral Belly & Throat Scutes
+  const scuteChain = [
+    ...neck.slice().reverse().map((b, i) => ({ bone: b, w: lerp(0.28, 0.44, i / 8) * gBulk, yOff: -lerp(0.26, 0.46, i / 8) * gBulk, cU: lerp(0.84, 0.35, i / 8) })),
+    ...spine.slice().reverse().map((b, i) => ({ bone: b, w: lerp(0.46, 0.62, Math.sin((i / 6) * Math.PI)) * gBulk, yOff: -lerp(0.48, 0.66, Math.sin((i / 6) * Math.PI * 0.75)) * gBulk, cU: lerp(0.35, 0.08, i / 6) })),
+    ...tail.slice(0, 14).map((b, i) => ({ bone: b, w: lerp(0.38, 0.10, i / 14) * gBulk, yOff: -lerp(0.40, 0.10, i / 14) * gBulk, cU: 0.04 })),
+  ];
+  for (let i = 0; i < scuteChain.length - 1; i++) {
+    const sc0 = scuteChain[i];
+    const sc1 = scuteChain[i + 1];
+    const p0 = sc0.bone.userData.worldRest.clone().add(new THREE.Vector3(0, sc0.yOff, 0));
+    const p1 = sc1.bone.userData.worldRest.clone().add(new THREE.Vector3(0, sc1.yOff, 0));
+    const baseV = scuteCol.vertCount;
+    const cols = 8;
+    for (let r = 0; r <= 1; r++) {
+      const C = r === 0 ? p0 : p1;
+      const hw = lerp(sc0.w, sc1.w, r);
+      const bRef = r === 0 ? sc0.bone : sc1.bone;
+      const cu = lerp(sc0.cU, sc1.cU, r);
+      for (let c = 0; c <= cols; c++) {
+        const frac = c / cols;
+        const a = (frac - 0.5) * Math.PI * 0.85;
+        const x = Math.sin(a) * hw;
+        const y = C.y + (1.0 - Math.cos(a)) * hw * 0.42 - r * 0.025;
+        const z = C.z + (r === 1 ? -0.02 : 0.02);
+        const nx = Math.sin(a), ny = -Math.cos(a), nz = 0;
+        const { si, sw } = bw(bRef);
+        scuteCol.addVertex(x, y, z, nx, ny, nz, frac, i * 0.35 + r * 0.35, si, sw, 1, cu, a);
+      }
+    }
+    for (let c = 0; c < cols; c++) {
+      const a = baseV + c, b = a + 1, cc = baseV + cols + 1 + c, d = cc + 1;
+      scuteCol.addTri(a, cc, b);
+      scuteCol.addTri(b, cc, d);
+    }
+  }
+
+  // ---- 6E. Custom PBR + GLSL Materials (Rest-Space Scales, Backlit Crimson Wings, Molten Throat!) ----
+  const fireUniforms = {
+    uFireHeat: { value: 0.0 },
+    uTime: { value: 0.0 },
+    uFlightAmp: { value: 0.0 },
+    uKeyLightDir: { value: new THREE.Vector3(-0.4, 0.6, -0.7).normalize() },
+    uKeyLightColor: { value: new THREE.Color('#cfe2ff') },
+    uFirePos: { value: new THREE.Vector3(0, 4.0, 5.0) },
+    uFireColor: { value: new THREE.Color(pal.emberOuter) },
+    uEmberCore: { value: new THREE.Color(pal.emberCore) },
+    uFireLightInt: { value: 0.0 },
+    uThicknessMap: { value: texBundle.wing.thicknessMap },
+  };
+
+  function makeDragonScaleMat(texSet, opts = {}) {
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: opts.color || 0xffffff,
+      map: texSet.map,
+      normalMap: texSet.normalMap,
+      normalScale: new THREE.Vector2(opts.normalScale ?? 1.45, opts.normalScale ?? 1.45),
+      roughnessMap: texSet.roughnessMap,
+      aoMap: texSet.aoMap || null,
+      aoMapIntensity: 0.85,
+      roughness: opts.roughness ?? 1.0,
+      metalness: opts.metalness ?? 0.24,
+      clearcoat: opts.clearcoat ?? 0.28,
+      clearcoatRoughness: opts.clearcoatRoughness ?? 0.42,
+      iridescence: opts.iridescence ?? pal.iridescence,
+      iridescenceIOR: 1.55,
+      envMapIntensity: 1.15,
+    });
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, fireUniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `
+          #include <common>
+          attribute float aChainU;
+          attribute float aRegion;
+          attribute vec3 aRestPos;
+          varying float vChainU;
+          varying float vRegion;
+          varying vec3 vRestPos;
+        `)
+        .replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          vChainU = aChainU;
+          vRegion = aRegion;
+          vRestPos = aRestPos;
+        `);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `
+          #include <common>
+          uniform float uFireHeat;
+          uniform float uTime;
+          uniform vec3 uFireColor;
+          uniform vec3 uEmberCore;
+          varying float vChainU;
+          varying float vRegion;
+          varying vec3 vRestPos;
+        `)
+        .replace('#include <emissivemap_fragment>', `
+          #include <emissivemap_fragment>
+          // Molten glowing veins erupting inside throat, chest sternum & jaw before/during fire breath!
+          float throatMask = smoothstep(0.28, 0.78, vChainU) * (1.0 - smoothstep(0.95, 1.02, vChainU));
+          float ventralMask = smoothstep(0.18, 0.95, vRegion) * (1.0 - smoothstep(1.8, 3.0, vRegion));
+          float crackWave = sin(vRestPos.y * 14.0 - uTime * 7.0) * 0.5 + 0.5;
+          float crackWave2 = sin(vRestPos.x * 18.0 + vRestPos.z * 9.0 + uTime * 4.5) * 0.5 + 0.5;
+          float emberMask = throatMask * (0.35 + 0.65 * ventralMask) * (0.45 + 0.55 * crackWave * crackWave2);
+          // Mouth cavity glows extra fierce!
+          float mouthGlow = smoothstep(0.82, 0.98, vChainU) * smoothstep(5.0, 6.2, vRegion);
+          float heat = uFireHeat * clamp(emberMask * 1.4 + mouthGlow * 2.5, 0.0, 3.0);
+          totalEmissiveRadiance += mix(uFireColor, uEmberCore, clamp(heat * 0.55, 0.0, 1.0)) * heat * 2.1;
+        `);
+    };
+    return mat;
+  }
+
+  const bodyMat = makeDragonScaleMat(texBundle.scale, { normalScale: 1.55, metalness: 0.26, clearcoat: 0.30, clearcoatRoughness: 0.42 });
+  const scuteMat = makeDragonScaleMat(texBundle.scute, { normalScale: 1.3, metalness: 0.14, clearcoat: 0.16, iridescence: 0.08 });
+  const keratinMat = makeDragonScaleMat(texBundle.keratin, { normalScale: 1.4, metalness: 0.10, clearcoat: 0.35, clearcoatRoughness: 0.32, iridescence: 0.05 });
+  const gumMat = makeDragonScaleMat(texBundle.scale, {
+    color: new THREE.Color(pal.gumColor), normalScale: 0.4, metalness: 0.0, clearcoat: 0.9, clearcoatRoughness: 0.12, iridescence: 0.0,
+  });
+
+  // Backlit Translucent Crimson Bat-Wing Membrane Material
+  const wingMat = new THREE.MeshPhysicalMaterial({
+    map: texBundle.wing.map,
+    normalMap: texBundle.wing.normalMap,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughnessMap: texBundle.wing.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+    sheen: 0.35,
+    sheenColor: new THREE.Color(pal.wingGlow),
+    sheenRoughness: 0.65,
+    envMapIntensity: 0.9,
+  });
+  wingMat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, fireUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `
+        #include <common>
+        attribute float aChainU;
+        uniform float uTime;
+        uniform float uFlightAmp;
+        varying vec3 vWPos;
+        varying vec3 vWNrm;
+        varying vec2 vWUv;
+      `)
+      .replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        vWUv = uv;
+        // Subtle aerodynamic ripple billow along trailing membrane edge during flight!
+        float flutter = sin(uTime * 11.0 + uv.x * 9.0 + uv.y * 5.0) * 0.065 * pow(uv.y, 1.6) * uFlightAmp;
+        transformed.y += flutter;
+      `)
+      .replace('#include <worldpos_vertex>', `
+        #include <worldpos_vertex>
+        vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vWNrm = normalize(mat3(modelMatrix) * objectNormal);
+      `);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `
+        #include <common>
+        uniform sampler2D uThicknessMap;
+        uniform vec3 uKeyLightDir;
+        uniform vec3 uKeyLightColor;
+        uniform vec3 uFirePos;
+        uniform vec3 uFireColor;
+        uniform float uFireLightInt;
+        varying vec3 vWPos;
+        varying vec3 vWNrm;
+        varying vec2 vWUv;
+      `)
+      .replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        float thick = texture2D(uThicknessMap, vWUv).r;
+        float translucency = pow(clamp(1.0 - thick, 0.0, 1.0), 1.15);
+        vec3 V = normalize(cameraPosition - vWPos);
+        // Backlit subsurface glow from Moon/Sun Key Light
+        float backKey = pow(clamp(dot(-V, uKeyLightDir), 0.0, 1.0), 2.1) * 0.72 + 0.16;
+        vec3 keyGlow = diffuseColor.rgb * uKeyLightColor * backKey * translucency * 1.45;
+        // Dynamic crimson-orange glow from Dragon Fire Breath!
+        vec3 toFire = uFirePos - vWPos;
+        float dFire = length(toFire);
+        vec3 fDir = toFire / max(0.001, dFire);
+        float fireAtten = uFireLightInt / (1.0 + dFire * dFire * 0.055);
+        float backFire = (pow(clamp(dot(-V, fDir), 0.0, 1.0), 1.4) * 0.85 + 0.35);
+        vec3 fireGlow = mix(diffuseColor.rgb, uFireColor, 0.52) * backFire * translucency * fireAtten * 0.085;
+        totalEmissiveRadiance += keyGlow + fireGlow;
+      `);
+  };
+
+  // Golden-Amber Layered Eye Shader (fibrous radial iris + dilating slit pupil + cornea!)
+  const eyeMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uIris: { value: new THREE.Color(pal.eyeIris) },
+      uDeep: { value: new THREE.Color(pal.eyeDeep) },
+      uPupilWidth: { value: 0.13 },
+      uLightDir: { value: new THREE.Vector3(-0.4, 0.6, 0.7).normalize() },
+      uTime: { value: 0.0 },
+    },
+    vertexShader: `
+      varying vec3 vObjP;
+      varying vec3 vObjN;
+      varying vec3 vWorldP;
+      varying vec3 vWorldN;
+      void main() {
+        vObjP = normalize(position);
+        vObjN = normalize(normal);
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldP = wp.xyz;
+        vWorldN = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uIris;
+      uniform vec3 uDeep;
+      uniform float uPupilWidth;
+      uniform vec3 uLightDir;
+      uniform float uTime;
+      varying vec3 vObjP;
+      varying vec3 vObjN;
+      varying vec3 vWorldP;
+      varying vec3 vWorldN;
+      void main() {
+        vec2 p = vObjP.xy;
+        float r = length(p);
+        float a = atan(p.y, p.x);
+        // Fibrous radial iris pattern
+        float fib = sin(a * 32.0 + sin(r * 18.0) * 1.4) * 0.5 + 0.5;
+        float fib2 = sin(a * 64.0 - r * 24.0) * 0.5 + 0.5;
+        float ring = smoothstep(0.68, 0.42, r);
+        vec3 col = mix(uDeep, uIris, clamp(0.35 + fib * 0.42 + fib2 * 0.25 + (1.0 - r) * 0.3, 0.0, 1.0));
+        // Dark outer limbal ring & sclera recess + clip rear eyeball hemisphere
+        col *= smoothstep(0.84, 0.58, r) * smoothstep(-0.08, 0.08, vObjP.z);
+        // Dilating fierce vertical reptilian slit pupil
+        float px = abs(p.x) / max(0.03, uPupilWidth * (1.0 - pow(clamp(abs(p.y) / 0.54, 0.0, 1.0), 1.8)));
+        float pupil = smoothstep(0.82, 1.05, px + step(0.54, abs(p.y)) * 10.0);
+        col = mix(vec3(0.01, 0.01, 0.015), col, pupil);
+        // Slight warm internal ember glow
+        col += uIris * ring * pupil * 0.28;
+        // Wet corneal specular highlight + fresnel rim
+        vec3 V = normalize(cameraPosition - vWorldP);
+        vec3 N = normalize(vWorldN);
+        vec3 H1 = normalize(V + uLightDir);
+        vec3 H2 = normalize(V + normalize(vec3(0.5, 0.7, 0.6)));
+        float spec = pow(max(dot(N, H1), 0.0), 110.0) * 2.2 + pow(max(dot(N, H2), 0.0), 42.0) * 0.85;
+        float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.35;
+        gl_FragColor = vec4(col + vec3(1.0, 0.96, 0.88) * spec + uIris * fres, 1.0);
+      }
+    `,
+  });
+
+  // ---- Final SkinnedMesh Assembly ----
+  function makeSkinned(col, mat, name) {
+    const geo = col.toBufferGeometry();
+    const mesh = new THREE.SkinnedMesh(geo, mat);
+    mesh.name = name;
+    mesh.bind(skeleton);
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    heroGroup.add(mesh);
+    return mesh;
+  }
+
+  const meshes = [
+    makeSkinned(bodyCol, bodyMat, 'DragonBody'),
+    makeSkinned(wingBoneCol, bodyMat, 'DragonWingStruts'),
+    makeSkinned(scuteCol, scuteMat, 'DragonScutes'),
+    makeSkinned(detailCol, keratinMat, 'DragonKeratinDetails'),
+    makeSkinned(gumCol, gumMat, 'DragonMouth'),
+    makeSkinned(membraneCol, wingMat, 'DragonWingMembranes'),
+  ];
+
+  // Layered Eyes + Eyelid Shells mounted directly onto eye & eyelid bones!
+  const eyeGeo = new THREE.SphereGeometry(0.115, 22, 16);
+  const lidGeo = new THREE.SphereGeometry(0.126, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  for (const [eBone, uLid, lLid] of [[eyeL, eyelidUpL, eyelidLoL], [eyeR, eyelidUpR, eyelidLoR]]) {
+    const em = new THREE.Mesh(eyeGeo, eyeMat);
+    em.castShadow = false;
+    eBone.add(em);
+    const up = new THREE.Mesh(lidGeo, bodyMat);
+    up.rotation.x = -0.78;
+    uLid.add(up);
+    const lo = new THREE.Mesh(lidGeo, bodyMat);
+    lo.rotation.x = Math.PI + 0.88;
+    lLid.add(lo);
+  }
+
+  // Skeleton helper for Breakdown view
+  const skelHelper = new THREE.SkeletonHelper(heroGroup);
+  skelHelper.visible = false;
+  heroGroup.add(skelHelper);
+
+  // Compute total triangles & bone count
+  let triCount = 0;
+  for (const m of meshes) {
+    const idx = m.geometry.index;
+    triCount += idx ? idx.count / 3 : m.geometry.attributes.position.count / 3;
+  }
+
+  return {
+    heroGroup, skeleton, bones, boneMap, spine, neck, head, jaw, tongue, tail, legs, wings,
+    eyeL, eyeR, eyelidUpL, eyelidLoL, eyelidUpR, eyelidLoR, nostrilL, nostrilR,
+    meshes, origMats: meshes.map((m) => m.material),
+    bodyMat, scuteMat, keratinMat, gumMat, wingMat, eyeMat, fireUniforms,
+    skelHelper, triCount: Math.round(triCount), boneCount: bones.length, pal,
+  };
+}
+
+// ============================================================================
+// 7. Environment Builder: Jagged Crag, Distant Peaks, Pine Ridge, Sky Dome
+// ============================================================================
+function buildEnvironment(scene, texBundle, pal, lightPreset, seed) {
+  const envGroup = new THREE.Group();
+  const rng = mulberry32(seed + 777);
+
+  // ---- Jagged Rocky Crag Mesh (uses exact getCragHeight!) ----
+  const cragGeo = new THREE.PlaneGeometry(42, 42, 92, 92);
+  cragGeo.rotateX(-Math.PI / 2);
+  const pos = cragGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    pos.setY(i, getCragHeight(x, z));
+  }
+  cragGeo.computeVertexNormals();
+  const rockMat = new THREE.MeshStandardMaterial({
+    map: texBundle.rock.map,
+    normalMap: texBundle.rock.normalMap,
+    normalScale: new THREE.Vector2(1.8, 1.8),
+    roughnessMap: texBundle.rock.roughnessMap,
+    roughness: 0.94,
+    metalness: 0.06,
+  });
+  const cragMesh = new THREE.Mesh(cragGeo, rockMat);
+  cragMesh.receiveShadow = true;
+  cragMesh.castShadow = true;
+  envGroup.add(cragMesh);
+
+  // Angular Basalt Rock Shards & Outcrops ringing the crag edge
+  const shardGeo = new THREE.DodecahedronGeometry(1, 0);
+  const shardCount = 34;
+  const shards = new THREE.InstancedMesh(shardGeo, rockMat, shardCount);
+  shards.castShadow = true; shards.receiveShadow = true;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  for (let i = 0; i < shardCount; i++) {
+    const ang = (i / shardCount) * Math.PI * 2 + (rng() - 0.5) * 0.25;
+    const rad = 3.2 + rng() * 6.5;
+    const rx = Math.cos(ang) * rad, rz = Math.sin(ang) * rad;
+    const ry = getCragHeight(rx, rz) - 0.45;
+    p.set(rx, ry, rz);
+    q.setFromEuler(new THREE.Euler(rng() * 1.4, rng() * 6.28, rng() * 1.4));
+    s.set(0.6 + rng() * 1.5, 0.5 + rng() * 1.7, 0.5 + rng() * 1.3);
+    m4.compose(p, q, s);
+    shards.setMatrixAt(i, m4);
+  }
+  envGroup.add(shards);
+
+  // ---- Distant Serrated Mountain Peaks Ring ----
+  const mtnGeo = new THREE.CylinderGeometry(72, 92, 52, 96, 6, true);
+  const mPos = mtnGeo.attributes.position;
+  for (let i = 0; i < mPos.count; i++) {
+    const vx = mPos.getX(i), vy = mPos.getY(i), vz = mPos.getZ(i);
+    if (vy > -18) {
+      const a = Math.atan2(vz, vx);
+      const ridge = Math.abs(Math.sin(a * 7 + 0.4)) * 18 + Math.abs(Math.cos(a * 13 - 1.1)) * 10 + fbm2D(Math.cos(a) * 4 + 10, Math.sin(a) * 4 + 10, 3, 0, seed + 222) * 14;
+      const topFrac = smoothstep(-26, 26, vy);
+      mPos.setY(i, vy + (ridge - 14) * topFrac);
+    }
+  }
+  mtnGeo.computeVertexNormals();
+  const mtnMat = new THREE.MeshBasicMaterial({ color: '#101829', side: THREE.BackSide, fog: true });
+  const mtnMesh = new THREE.Mesh(mtnGeo, mtnMat);
+  mtnMesh.position.y = -4;
+  envGroup.add(mtnMesh);
+
+  // Inner Closer Mountain Range
+  const mtn2Geo = new THREE.CylinderGeometry(42, 56, 30, 72, 4, true);
+  const m2Pos = mtn2Geo.attributes.position;
+  for (let i = 0; i < m2Pos.count; i++) {
+    const vx = m2Pos.getX(i), vy = m2Pos.getY(i), vz = m2Pos.getZ(i);
+    if (vy > -10) {
+      const a = Math.atan2(vz, vx);
+      const ridge = Math.abs(Math.sin(a * 11 - 0.8)) * 9 + fbm2D(Math.cos(a) * 6, Math.sin(a) * 6, 3, 0, seed + 333) * 8;
+      m2Pos.setY(i, vy + (ridge - 8) * smoothstep(-15, 15, vy));
+    }
+  }
+  const mtn2Mat = new THREE.MeshBasicMaterial({ color: '#0c1220', side: THREE.BackSide, fog: true });
+  const mtn2 = new THREE.Mesh(mtn2Geo, mtn2Mat);
+  mtn2.position.y = -8;
+  envGroup.add(mtn2);
+
+  // ---- Silhouetted Pine Ridge (Instanced stylized conifers) ----
+  const pineGeo = new THREE.ConeGeometry(1.1, 4.8, 5);
+  pineGeo.translate(0, 2.4, 0);
+  const pineMat = new THREE.MeshBasicMaterial({ color: '#090d16', fog: true });
+  const pineCount = 68;
+  const pines = new THREE.InstancedMesh(pineGeo, pineMat, pineCount);
+  for (let i = 0; i < pineCount; i++) {
+    const a = (i / pineCount) * Math.PI * 2 + (rng() - 0.5) * 0.14;
+    const rad = 16 + rng() * 14;
+    const px = Math.cos(a) * rad, pz = Math.sin(a) * rad;
+    const py = -12.5 + rng() * 4.5;
+    p.set(px, py, pz);
+    q.setFromEuler(new THREE.Euler(0, rng() * 6.28, 0));
+    const sc = 0.75 + rng() * 1.45;
+    s.set(sc * (0.8 + rng() * 0.4), sc * (1.0 + rng() * 0.6), sc * (0.8 + rng() * 0.4));
+    m4.compose(p, q, s);
+    pines.setMatrixAt(i, m4);
+  }
+  envGroup.add(pines);
+
+  // ---- Procedural Twilight Sky Dome (Moon/Sun + Clouds + Stars) ----
+  const skyGeo = new THREE.SphereGeometry(180, 48, 28);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uTop: { value: new THREE.Color(lightPreset.skyTop) },
+      uMid: { value: new THREE.Color(lightPreset.skyMid) },
+      uHor: { value: new THREE.Color(lightPreset.skyHorizon) },
+      uMoonDir: { value: lightPreset.moonDir.clone() },
+      uMoonCol: { value: new THREE.Color(lightPreset.moonColor) },
+      uMoonGlow: { value: new THREE.Color(lightPreset.moonGlow) },
+      uMoonDisc: { value: lightPreset.moonDisc },
+      uStarAlpha: { value: lightPreset.starAlpha },
+      uTime: { value: 0 },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTop, uMid, uHor, uMoonDir, uMoonCol, uMoonGlow;
+      uniform float uMoonDisc, uStarAlpha, uTime;
+      varying vec3 vDir;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float s = 0.0, a = 0.5;
+        for (int i = 0; i < 4; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; }
+        return s;
+      }
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = clamp(d.y, 0.0, 1.0);
+        vec3 col = mix(uHor, uMid, smoothstep(0.0, 0.34, h));
+        col = mix(col, uTop, smoothstep(0.28, 0.92, h));
+        // Moon/Sun atmospheric halo + crisp disc
+        float md = max(dot(d, normalize(uMoonDir)), 0.0);
+        col += uMoonGlow * pow(md, 6.0) * 0.48;
+        col += uMoonCol * pow(md, 64.0) * 0.85 * max(uMoonDisc, 0.3);
+        float disc = smoothstep(0.9968, 0.9978, md) * uMoonDisc;
+        col = mix(col, uMoonCol * 2.1, disc);
+        // Drifting stylized cloud banks
+        vec2 cuv = d.xz / max(0.14, d.y + 0.16) * 1.45 + vec2(uTime * 0.006, 0.0);
+        float cl = fbm(cuv);
+        float cMask = smoothstep(0.46, 0.82, cl) * smoothstep(0.02, 0.25, h) * (1.0 - smoothstep(0.75, 1.0, h));
+        vec3 cCol = mix(uMid * 0.8, uMoonGlow * 1.35, pow(md, 3.0) * 0.85 + 0.15);
+        col = mix(col, cCol, cMask * 0.42);
+        // Twinkling starfield
+        if (uStarAlpha > 0.01 && h > 0.06) {
+          vec2 st = floor(d.xz / max(0.2, d.y + 0.25) * 140.0);
+          float s = hash(st);
+          if (s > 0.992) {
+            float tw = 0.55 + 0.45 * sin(uTime * (2.0 + s * 3.0) + s * 100.0);
+            col += vec3(0.85, 0.92, 1.0) * tw * uStarAlpha * smoothstep(0.06, 0.32, h) * (1.0 - cMask);
+          }
+        }
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const skyDome = new THREE.Mesh(skyGeo, skyMat);
+  envGroup.add(skyDome);
+
+  scene.add(envGroup);
+  return { envGroup, cragMesh, rockMat, skyDome, skyMat, mtnMat, mtn2Mat, pineMat };
+}
+
+// ============================================================================
+// 8. Volumetric-Looking HDR Fire Breath, Embers & Smoke System
+// ============================================================================
+function buildFireSystem(scene, spriteTex, count, seed) {
+  const rng = mulberry32(seed + 909);
+  const group = new THREE.Group();
+
+  // Dynamic HDR point light illuminating chest, belly scutes, wings & rocky crag!
+  const fireLight = new THREE.PointLight('#ff6e1f', 0, 26, 1.6);
+  fireLight.castShadow = false;
+  scene.add(fireLight);
+
+  // Inner bright mouth-throat flare sprite
+  const coreMat = new THREE.SpriteMaterial({
+    map: spriteTex, color: '#fff3aa', transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const coreSprite = new THREE.Sprite(coreMat);
+  coreSprite.scale.set(1.5, 1.5, 1);
+  group.add(coreSprite);
+
+  // Flame plume, trailing embers, rising dark smoke puffs
+  const parts = [];
+  for (let i = 0; i < count; i++) {
+    const kind = i < count * 0.46 ? 'flame' : (i < count * 0.78 ? 'ember' : 'smoke');
+    const mat = new THREE.SpriteMaterial({
+      map: spriteTex,
+      color: kind === 'flame' ? '#ff9922' : (kind === 'ember' ? '#ffdd55' : '#1b1d24'),
+      transparent: true,
+      opacity: 0,
+      blending: kind === 'smoke' ? THREE.NormalBlending : THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sp = new THREE.Sprite(mat);
+    group.add(sp);
+    parts.push({
+      sp, mat, kind,
+      life: 0, maxLife: 0.5 + rng() * 0.8,
+      pos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      seed: rng() * 100,
+    });
+  }
+  scene.add(group);
+
+  const tmpDir = new THREE.Vector3(), tmpRight = new THREE.Vector3(), tmpUp = new THREE.Vector3();
+  const cCore = new THREE.Color('#fff4b8');
+  const cMid = new THREE.Color('#ff8818');
+  const cDeep = new THREE.Color('#c8240a');
+
+  return {
+    group, fireLight, coreSprite, parts,
+    setColors(pal) {
+      cCore.set(pal.emberCore);
+      cMid.set(pal.emberOuter);
+      cDeep.copy(cMid).multiplyScalar(0.55);
+      fireLight.color.set(pal.emberOuter);
+    },
+    update(dt, origin, dir, breathInt, nostrilInt, time) {
+      tmpDir.copy(dir).normalize();
+      tmpRight.crossVectors(tmpDir, new THREE.Vector3(0, 1, 0)).normalize();
+      if (tmpRight.lengthSq() < 0.01) tmpRight.set(1, 0, 0);
+      tmpUp.crossVectors(tmpRight, tmpDir).normalize();
+
+      coreSprite.position.copy(origin).addScaledVector(tmpDir, 0.35);
+      const flick = 0.85 + Math.sin(time * 38.0) * 0.12 + Math.cos(time * 23.0) * 0.08;
+      coreSprite.material.opacity = clamp(breathInt * 0.95 * flick, 0, 1);
+      const cs = 0.8 + breathInt * 2.2 * flick;
+      coreSprite.scale.set(cs, cs * 0.85, 1);
+
+      // Position fire PointLight partway out from mouth so it bathes chest, jaw, wings AND crag!
+      fireLight.position.copy(origin).addScaledVector(tmpDir, 1.45).add(new THREE.Vector3(0, -0.25, 0));
+      fireLight.intensity = breathInt * 68.0 * flick + nostrilInt * 6.0;
+
+      for (let i = 0; i < parts.length; i++) {
+        const pt = parts[i];
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          const active = (pt.kind === 'flame' && breathInt > 0.06) ||
+                         (pt.kind === 'ember' && (breathInt > 0.05 || nostrilInt > 0.15)) ||
+                         (pt.kind === 'smoke' && (breathInt > 0.04 || nostrilInt > 0.12));
+          if (active) {
+            pt.life = pt.kind === 'flame' ? (0.36 + Math.sin(i * 1.7 + time * 11) * 0.12 + 0.14)
+              : (pt.kind === 'ember' ? (0.8 + Math.abs(Math.sin(i * 3.1 + time)) * 1.1) : (1.1 + Math.abs(Math.cos(i * 2.3)) * 1.1));
+            pt.maxLife = pt.life;
+            const spread = pt.kind === 'flame' ? 0.16 : 0.28;
+            const r1 = Math.sin(time * 31.3 + pt.seed) * spread;
+            const r2 = Math.cos(time * 27.1 + pt.seed * 1.3) * spread;
+            pt.pos.copy(origin).addScaledVector(tmpDir, 0.2).addScaledVector(tmpRight, r1 * 0.5).addScaledVector(tmpUp, r2 * 0.5);
+            const speed = pt.kind === 'flame' ? (12.0 + Math.abs(Math.sin(pt.seed)) * 8.0) * (0.55 + breathInt * 0.65)
+              : (pt.kind === 'ember' ? (4.5 + Math.abs(Math.cos(pt.seed)) * 7.5) : (2.6 + Math.abs(Math.sin(pt.seed * 1.7)) * 2.8));
+            pt.vel.copy(tmpDir).multiplyScalar(speed).addScaledVector(tmpRight, r1 * 5.2).addScaledVector(tmpUp, r2 * 4.4);
+          } else {
+            pt.mat.opacity = 0;
+            continue;
+          }
+        }
+        const age = 1.0 - pt.life / pt.maxLife;
+        pt.pos.addScaledVector(pt.vel, dt);
+        if (pt.kind === 'flame') {
+          pt.vel.y += dt * 3.8; // buoyancy rises
+          pt.vel.multiplyScalar(Math.pow(0.28, dt));
+          pt.mat.color.copy(cCore).lerp(cMid, smoothstep(0.0, 0.36, age)).lerp(cDeep, smoothstep(0.32, 0.92, age));
+          pt.mat.opacity = clamp((1.0 - age) * Math.sin(clamp(age * 4.0, 0, Math.PI * 0.5)) * 0.9 * breathInt, 0, 1);
+          const sz = lerp(0.55, 4.1, Math.pow(age, 0.72));
+          pt.sp.scale.set(sz, sz, 1);
+        } else if (pt.kind === 'ember') {
+          pt.vel.y += dt * 2.4;
+          pt.pos.x += Math.sin(time * 9.0 + pt.seed) * dt * 1.2;
+          pt.mat.color.copy(cCore).lerp(cMid, age);
+          pt.mat.opacity = clamp((1.0 - age) * 0.95, 0, 1);
+          const sz = lerp(0.18, 0.06, age);
+          pt.sp.scale.set(sz, sz, 1);
+        } else {
+          pt.vel.y += dt * 4.2;
+          pt.vel.multiplyScalar(Math.pow(0.5, dt));
+          pt.mat.opacity = clamp(Math.sin(age * Math.PI) * 0.34, 0, 0.42);
+          const sz = lerp(0.75, 4.6, Math.pow(age, 0.68));
+          pt.sp.scale.set(sz, sz, 1);
+        }
+        pt.sp.position.copy(pt.pos);
+      }
+    },
+    dispose() {
+      scene.remove(group);
+      scene.remove(fireLight);
+      coreMat.dispose();
+      for (const pt of parts) pt.mat.dispose();
+    },
+  };
+}
+
+// ============================================================================
+// 9. Procedural WebAudio Synthesizer (Roar / Fire Breath / Wingbeat)
+// ============================================================================
+class DragonAudio {
+  constructor() { this.ctx = null; this.enabled = false; this.fireGain = null; this.fireFilter = null; }
+  toggle() {
+    if (!this.enabled) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AC();
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        this.setupFireLoop();
+        this.enabled = true;
+      } catch (e) { this.enabled = false; }
+    } else {
+      this.enabled = false;
+      if (this.fireGain && this.ctx) this.fireGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+    }
+    return this.enabled;
+  }
+  setupFireLoop() {
+    const buf = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    const rng = mulberry32(4242);
+    let last = 0;
+    for (let i = 0; i < data.length; i++) {
+      const white = rng() * 2 - 1;
+      last = (last + 0.04 * white) / 1.04;
+      data[i] = last * 2.5;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf; src.loop = true;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = 'bandpass'; flt.frequency.value = 340; flt.Q.value = 1.1;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    src.connect(flt); flt.connect(gain); gain.connect(this.ctx.destination);
+    src.start();
+    this.fireFilter = flt; this.fireGain = gain;
+  }
+  updateFire(intensity) {
+    if (!this.enabled || !this.fireGain || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.fireGain.gain.setTargetAtTime(clamp(intensity * 0.42, 0, 0.45), t, 0.06);
+    this.fireFilter.frequency.setTargetAtTime(220 + intensity * 680, t, 0.08);
+  }
+  triggerRoar() {
+    if (!this.enabled || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(118, t);
+    osc.frequency.exponentialRampToValueAtTime(58, t + 1.8);
+    const sub = this.ctx.createOscillator();
+    sub.type = 'triangle'; sub.frequency.setValueAtTime(56, t); sub.frequency.exponentialRampToValueAtTime(34, t + 1.8);
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = 'lowpass'; flt.frequency.setValueAtTime(920, t); flt.frequency.exponentialRampToValueAtTime(280, t + 1.9);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.24, t + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 2.2);
+    osc.connect(flt); sub.connect(flt); flt.connect(g); g.connect(this.ctx.destination);
+    osc.start(t); sub.start(t); osc.stop(t + 2.3); sub.stop(t + 2.3);
+  }
+  triggerWingbeat() {
+    if (!this.enabled || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * 0.45), this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    const rng = mulberry32(Math.floor(t * 1000) & 0xffff);
+    for (let i = 0; i < data.length; i++) data[i] = (rng() * 2 - 1) * Math.sin((i / data.length) * Math.PI);
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const flt = this.ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.setValueAtTime(190, t);
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(0.32, t); g.gain.exponentialRampToValueAtTime(0.01, t + 0.42);
+    src.connect(flt); flt.connect(g); g.connect(this.ctx.destination);
+    src.start(t);
+  }
+}
+
+// ============================================================================
+// 10. Analytic Two-Bone Leg IK Solver + Procedural Animation Engine
+// ============================================================================
+const _tmpQ = new THREE.Quaternion();
+const _tmpQ2 = new THREE.Quaternion();
+const _tmpV1 = new THREE.Vector3();
+const _tmpV2 = new THREE.Vector3();
+const _tmpV3 = new THREE.Vector3();
+const _euler = new THREE.Euler();
+
+function setBoneRot(bone, rx, ry, rz) {
+  _euler.set(rx, ry, rz, 'YXZ');
+  _tmpQ.setFromEuler(_euler);
+  bone.quaternion.copy(bone.userData.restQuat).multiply(_tmpQ);
+}
+
+function solveTwoBoneIK(leg, targetWorld) {
+  const { upper, lower, foot, def } = leg;
+  if (leg.restUpperAngle === undefined) {
+    // Compute exact rest-pose segment lengths & angles once so IK applies clean deltas!
+    const hp = upper.userData.worldRest, mp = lower.userData.worldRest, fp = foot.userData.worldRest;
+    const uVec = _tmpV1.subVectors(mp, hp);
+    const lVec = _tmpV2.subVectors(fp, mp);
+    const rLen1 = Math.max(0.2, Math.hypot(uVec.y, uVec.z));
+    const rLen2 = Math.max(0.2, Math.hypot(lVec.y, lVec.z));
+    const rDist = Math.hypot(fp.y - hp.y, fp.z - hp.z);
+    const rPitch = Math.atan2(fp.z - hp.z, -(fp.y - hp.y));
+    const rCosA = clamp((rLen1 * rLen1 + rDist * rDist - rLen2 * rLen2) / (2 * rLen1 * rDist), -1, 1);
+    const rCosB = clamp((rLen1 * rLen1 + rLen2 * rLen2 - rDist * rDist) / (2 * rLen1 * rLen2), -1, 1);
+    leg.ikL1 = rLen1; leg.ikL2 = rLen2;
+    leg.restUpperAngle = rPitch - def.kneeDir * Math.acos(rCosA);
+    leg.restKneeAngle = def.kneeDir * (Math.PI - Math.acos(rCosB));
+  }
+
+  const hipWorld = _tmpV1;
+  upper.getWorldPosition(hipWorld);
+  const L1 = leg.ikL1, L2 = leg.ikL2;
+  const toT = _tmpV2.subVectors(targetWorld, hipWorld);
+  const dist = clamp(Math.hypot(toT.y, toT.z), 0.25, L1 + L2 - 0.04);
+  const pitch = Math.atan2(toT.z, -toT.y);
+  const cosA = clamp((L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist), -1, 1);
+  const cosB = clamp((L1 * L1 + L2 * L2 - dist * dist) / (2 * L1 * L2), -1, 1);
+  const upperAngle = pitch - def.kneeDir * Math.acos(cosA);
+  const kneeAngle = def.kneeDir * (Math.PI - Math.acos(cosB));
+
+  const dU = upperAngle - leg.restUpperAngle;
+  const dK = kneeAngle - leg.restKneeAngle;
+  setBoneRot(upper, -dU, 0, 0);
+  setBoneRot(lower, -dK, 0, 0);
+  setBoneRot(foot, (dU + dK) * 0.92, 0, 0);
+}
+
+class DragonAnimator {
+  constructor(dragon, audio) {
+    this.d = dragon;
+    this.audio = audio;
+    this.t = 0;
+    this.w = { idle: 1, walk: 0, flight: 0, roar: 0 };
+    this.roarPhase = 0;
+    this.lastFlapSign = 0;
+    this.blinkTimer = 2.4;
+    this.blinkVal = 0;
+    this.gazeYaw = 0;
+    this.gazePitch = 0;
+    this.mouthWorld = new THREE.Vector3();
+    this.mouthDir = new THREE.Vector3(0, 0, 1);
+    this.fireHeat = 0;
+    this.breathInt = 0;
+    this.nostrilInt = 0;
+  }
+
+  triggerRoar() {
+    this.roarPhase = 0.001;
+    this.audio.triggerRoar();
+  }
+
+  update(dt, mode, camera, headGaze) {
+    this.t += dt;
+    const t = this.t;
+    const d = this.d;
+
+    // Critically damped mode blending
+    this.w.idle = damp(this.w.idle, mode === 'idle' ? 1 : 0, 4.5, dt);
+    this.w.walk = damp(this.w.walk, mode === 'walk' ? 1 : 0, 4.5, dt);
+    this.w.flight = damp(this.w.flight, mode === 'flight' ? 1 : 0, 3.6, dt);
+    this.w.roar = damp(this.w.roar, mode === 'roar' ? 1 : 0, 6.0, dt);
+
+    // Roar & Fire Breath timeline (cycles cleanly while in roar mode!)
+    let roarInhale = 0, roarBlast = 0;
+    if (mode === 'roar') {
+      this.roarPhase += dt;
+      if (this.roarPhase > 6.2) { this.roarPhase = 0; this.audio.triggerRoar(); }
+      const rp = this.roarPhase;
+      roarInhale = smoothstep(0.0, 0.9, rp) * (1.0 - smoothstep(1.0, 1.35, rp));
+      roarBlast = smoothstep(0.95, 1.28, rp) * (1.0 - smoothstep(4.5, 5.4, rp));
+    } else {
+      this.roarPhase = 0;
+    }
+
+    this.fireHeat = damp(this.fireHeat, clamp(roarInhale * 0.95 + roarBlast * 1.15, 0, 1), 6.0, dt);
+    this.breathInt = damp(this.breathInt, roarBlast, 8.5, dt);
+    this.nostrilInt = damp(this.nostrilInt, clamp(roarInhale * 0.8 + (mode === 'idle' ? 0.08 : 0.14), 0, 1), 4.0, dt);
+    this.audio.updateFire(this.breathInt);
+
+    // Root body position & heave (hovering high in flight, solid stance on crag otherwise!)
+    const walkPhase = t * 3.1;
+    const flapPhase = t * 3.85;
+    const flapSin = Math.sin(flapPhase);
+    const flapCos = Math.cos(flapPhase);
+    if (mode === 'flight' && this.lastFlapSign >= 0 && flapCos < 0) {
+      this.audio.triggerWingbeat();
+    }
+    this.lastFlapSign = flapCos;
+
+    const idleBreath = Math.sin(t * 1.65);
+    const flightHeave = Math.sin(flapPhase - 0.65) * 0.58;
+    const rootY = this.w.flight * (3.6 + flightHeave) + this.w.walk * (Math.abs(Math.sin(walkPhase)) * 0.08) + this.w.roar * (roarBlast * 0.18 - roarInhale * 0.08);
+    const rootPitch = this.w.flight * (0.14 + Math.sin(flapPhase - 0.4) * 0.06) + this.w.roar * (-0.18 * roarBlast + 0.08 * roarInhale);
+    d.heroGroup.position.set(Math.sin(t * 0.6) * 0.35 * this.w.flight, rootY, 0);
+    d.heroGroup.rotation.set(rootPitch, Math.sin(t * 0.45) * 0.05 * this.w.flight, Math.cos(t * 0.6) * 0.08 * this.w.flight);
+
+    // Spine & Breathing Ribcage
+    for (let i = 0; i < d.spine.length; i++) {
+      const s = d.spine[i];
+      const f = i / (d.spine.length - 1);
+      const undul = Math.sin(walkPhase + f * 2.2) * 0.06 * this.w.walk;
+      const rearUp = (roarInhale * 0.06 - roarBlast * 0.09) * f * this.w.roar;
+      const bScale = 1.0 + (idleBreath * 0.025 + roarInhale * 0.09) * Math.sin(f * Math.PI);
+      setBoneRot(s, rearUp + idleBreath * 0.015 * f, undul + Math.sin(t * 0.8 + f) * 0.02 * this.w.idle, 0);
+      s.scale.set(bScale, bScale, 1);
+    }
+
+    // Neck (majestic poised S-curve -> coiled inhale -> lunging fire roar!)
+    const camPos = camera.position;
+    let targetYaw = 0, targetPitch = 0;
+    if (headGaze && mode !== 'roar') {
+      d.head.getWorldPosition(_tmpV1);
+      const toCam = _tmpV2.subVectors(camPos, _tmpV1);
+      targetYaw = clamp(Math.atan2(toCam.x, toCam.z), -0.75, 0.75);
+      targetPitch = clamp(-Math.atan2(toCam.y, Math.hypot(toCam.x, toCam.z)), -0.35, 0.35);
+    }
+    this.gazeYaw = damp(this.gazeYaw, targetYaw, 3.2, dt);
+    this.gazePitch = damp(this.gazePitch, targetPitch, 3.2, dt);
+
+    for (let i = 0; i < d.neck.length; i++) {
+      const n = d.neck[i];
+      const f = i / (d.neck.length - 1);
+      const sway = Math.sin(t * 1.1 - f * 1.4) * 0.03 * this.w.idle + Math.sin(walkPhase - f * 1.8) * 0.04 * this.w.walk;
+      const coil = (roarInhale * -0.10 + roarBlast * 0.12) * Math.sin(f * Math.PI) * this.w.roar;
+      const flightFwd = this.w.flight * 0.065 * (1 - f * 0.6);
+      setBoneRot(
+        n,
+        coil + flightFwd + this.gazePitch * 0.07 + idleBreath * 0.012,
+        sway + this.gazeYaw * 0.07,
+        0
+      );
+    }
+
+    // Head, Fierce Jaw Gape & Forked Tongue
+    const roarPitch = (roarInhale * -0.26 + roarBlast * -0.14) * this.w.roar;
+    setBoneRot(d.head, this.gazePitch * 0.42 + roarPitch + Math.sin(t * 1.8) * 0.025, this.gazeYaw * 0.42 + Math.sin(t * 0.9) * 0.04, 0);
+    const jawOpen = clamp(0.05 + this.w.idle * (0.04 + Math.max(0, idleBreath) * 0.03) + this.w.roar * (roarInhale * 0.15 + roarBlast * 0.88), 0, 1.0);
+    setBoneRot(d.jaw, jawOpen, 0, 0);
+    for (let i = 0; i < d.tongue.length; i++) {
+      setBoneRot(d.tongue[i], Math.sin(t * 5.0 - i * 0.8) * 0.08 * (1 - roarBlast) - roarBlast * 0.1, Math.sin(t * 3.0 + i) * 0.05, 0);
+    }
+
+    // Eye Saccades, Pupil Dilation & Organic Blinks
+    this.blinkTimer -= dt;
+    if (this.blinkTimer <= 0) {
+      this.blinkTimer = 2.6 + Math.abs(Math.sin(t * 12.7)) * 3.4;
+      this.blinkVal = 1.0;
+    }
+    this.blinkVal = Math.max(0, this.blinkVal - dt * 6.5);
+    const lidClose = Math.sin(this.blinkVal * Math.PI) * 0.85;
+    setBoneRot(d.eyelidUpL, lidClose, 0, 0);
+    setBoneRot(d.eyelidLoL, -lidClose * 0.35, 0, 0);
+    setBoneRot(d.eyelidUpR, lidClose, 0, 0);
+    setBoneRot(d.eyelidLoR, -lidClose * 0.35, 0, 0);
+    d.eyeMat.uniforms.uPupilWidth.value = damp(d.eyeMat.uniforms.uPupilWidth.value, mode === 'roar' ? 0.065 : 0.135, 6.0, dt);
+    d.eyeMat.uniforms.uTime.value = t;
+
+    // Long Serpentine Tail Wave (balancing weight in Idle, Walk, Flight & Roar!)
+    for (let i = 0; i < d.tail.length; i++) {
+      const tb = d.tail[i];
+      const f = i / (d.tail.length - 1);
+      const yWave = Math.sin(t * 1.4 - f * 3.2) * (0.045 + f * 0.06) * (this.w.idle + this.w.roar * 1.4) +
+                    Math.sin(walkPhase - f * 3.8) * 0.075 * this.w.walk +
+                    Math.sin(flapPhase * 0.5 - f * 2.4) * 0.04 * this.w.flight;
+      const pWave = Math.cos(t * 1.1 - f * 2.6) * 0.025 * (this.w.idle + this.w.flight);
+      setBoneRot(tb, pWave, yWave, 0);
+    }
+
+    // ---- 4 Legs with Analytic Two-Bone IK (Crag-Locked Feet!) ----
+    const gaitOffsets = { HL: 0.0, FL: 0.25, HR: 0.5, FR: 0.75 };
+    for (const name of ['FL', 'FR', 'HL', 'HR']) {
+      const leg = d.legs[name];
+      if (this.w.flight > 0.65) {
+        // Tuck legs aerodynamically in flight!
+        const isH = name.startsWith('H');
+        setBoneRot(leg.upper, isH ? 0.95 : 1.05, 0, leg.def.side * 0.12);
+        setBoneRot(leg.lower, isH ? -1.45 : -1.25, 0, 0);
+        setBoneRot(leg.foot, isH ? 0.75 : 0.65, 0, 0);
+      } else {
+        const target = leg.restFoot.clone();
+        if (this.w.walk > 0.02) {
+          const gp = (walkPhase / (Math.PI * 2) + gaitOffsets[name]) % 1.0;
+          const swing = smoothstep(0.0, 0.35, gp) * (1.0 - smoothstep(0.35, 0.5, gp));
+          const strideZ = gp < 0.35 ? lerp(-0.52, 0.52, gp / 0.35) : lerp(0.52, -0.52, (gp - 0.35) / 0.65);
+          target.z += strideZ * this.w.walk;
+          target.y += swing * 0.42 * this.w.walk;
+        }
+        target.y = Math.max(target.y, getCragHeight(target.x, target.z) + 0.16);
+        d.heroGroup.updateMatrixWorld(true);
+        solveTwoBoneIK(leg, target);
+      }
+    }
+
+    // ---- Iconic Articulated Bat Wings: Gargoyle-Folded on Crag <-> Soaring Down/Upstroke! ----
+    for (const wName of ['L', 'R']) {
+      const w = d.wings[wName];
+      const s = w.side;
+      // Perched gothic folded silhouette (matches reference image towering crimson bat wings!)
+      const rustle = Math.sin(t * 1.65 + s * 0.4) * 0.035;
+      const roarFlare = (roarInhale * 0.42 + roarBlast * 0.58) * this.w.roar;
+      const pScapZ = s * (0.36 + rustle + roarFlare * 0.18);
+      const pScapY = -s * (0.42 - roarFlare * 0.25);
+      const pHumX = 0.22 + rustle * 0.5;
+      const pHumY = -s * (0.58 - roarFlare * 0.42);
+      const pHumZ = s * (0.72 - roarFlare * 0.22);
+      const pForeY = s * (0.58 - roarFlare * 0.35);
+      const pForeZ = s * (0.52 - roarFlare * 0.24);
+      const pWristX = 0.18 + roarFlare * 0.12;
+      const pWristZ = -s * (0.42 - roarFlare * 0.22);
+
+      // Powerful Flight Cycle with flexed upstroke & shoulder->wingtip phase lag!
+      const down = Math.sin(flapPhase);
+      const lag = Math.sin(flapPhase - 0.55);
+      const tipLag = Math.sin(flapPhase - 1.15);
+      const flexUp = Math.max(0, -down); // flex elbow/wrist on recovery upstroke!
+
+      const fScapZ = s * (down * 0.72 - 0.05);
+      const fScapY = -s * (0.08 + lag * 0.14);
+      const fHumX = 0.12 + flexUp * 0.18;
+      const fHumY = -s * (0.12 - lag * 0.18);
+      const fHumZ = s * (lag * 0.34 - flexUp * 0.32);
+      const fForeY = s * (flexUp * 0.48 - 0.06);
+      const fForeZ = s * (tipLag * 0.28 - flexUp * 0.36);
+      const fWristX = -tipLag * 0.22;
+      const fWristZ = -s * (tipLag * 0.28);
+
+      const fw = this.w.flight;
+      setBoneRot(w.scapula, 0, lerp(pScapY, fScapY, fw), lerp(pScapZ, fScapZ, fw));
+      setBoneRot(w.humerus, lerp(pHumX, fHumX, fw), lerp(pHumY, fHumY, fw), lerp(pHumZ, fHumZ, fw));
+      setBoneRot(w.forearm, 0, lerp(pForeY, fForeY, fw), lerp(pForeZ, fForeZ, fw));
+      setBoneRot(w.wrist, lerp(pWristX, fWristX, fw), 0, lerp(pWristZ, fWristZ, fw));
+
+      for (let fi = 0; fi < 4; fi++) {
+        const fSpread = lerp(-0.18 - fi * 0.06, tipLag * 0.10, fw) + roarFlare * 0.12;
+        for (let pi = 0; pi < 4; pi++) {
+          const curl = lerp(-0.08 - pi * 0.03, tipLag * 0.06 * (pi + 1) * 0.4, fw);
+          setBoneRot(w.fingers[fi][pi], curl, s * fSpread * (pi === 0 ? 1 : 0.25), 0);
+        }
+      }
+    }
+
+    // Update exact world-space mouth emit point & direction for fire breath!
+    d.heroGroup.updateMatrixWorld(true);
+    d.head.getWorldPosition(this.mouthWorld);
+    _tmpV3.set(0, -0.06, 1.16).applyQuaternion(d.head.getWorldQuaternion(_tmpQ2));
+    this.mouthWorld.add(_tmpV3);
+    this.mouthDir.set(0, -0.10, 1.0).applyQuaternion(_tmpQ2).normalize();
+
+    // Feed GLSL uniforms
+    d.fireUniforms.uFireHeat.value = this.fireHeat;
+    d.fireUniforms.uTime.value = t;
+    d.fireUniforms.uFlightAmp.value = this.w.flight;
+    d.fireUniforms.uFirePos.value.copy(this.mouthWorld).addScaledVector(this.mouthDir, 1.4);
+  }
+}
+
+// ============================================================================
+// 11. Renderer, Scene, Post-Processing, Lighting & Lifecycle
+// ============================================================================
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (err) {
+  showFatal(err);
+  throw err;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY_PRESETS[state.quality].dpr));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const fog = new THREE.FogExp2('#1d2940', 0.0115);
+scene.fog = fog;
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.15, 360);
+camera.position.set(11.8, 5.2, 13.8);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 2.75, 0.35);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 2.6;
+controls.maxDistance = 42.0;
+controls.maxPolarAngle = Math.PI * 0.56;
+controls.update();
+
+// Lighting Rig
+const hemiLight = new THREE.HemisphereLight('#5878ad', '#1a1620', 0.72);
+scene.add(hemiLight);
+
+const keyLight = new THREE.DirectionalLight('#bcd6ff', 2.35);
+keyLight.position.set(-14, 19, -22);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 2;
+keyLight.shadow.camera.far = 70;
+const scExt = 13;
+keyLight.shadow.camera.left = -scExt; keyLight.shadow.camera.right = scExt;
+keyLight.shadow.camera.top = scExt; keyLight.shadow.camera.bottom = -scExt;
+keyLight.shadow.bias = -0.0005;
+keyLight.shadow.normalBias = 0.04;
+scene.add(keyLight);
+
+const frontFill = new THREE.DirectionalLight('#86a2d4', 0.95);
+frontFill.position.set(10, 9, 14);
+scene.add(frontFill);
+
+const rimLight = new THREE.DirectionalLight('#90c2ff', 1.75);
+rimLight.position.set(12, 10, -14);
+scene.add(rimLight);
+
+// Subtle Post-Processing (EffectComposer -> RenderPass -> UnrealBloomPass -> Grade/Vignette -> OutputPass)
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth * 0.5, window.innerHeight * 0.5),
+  0.42, 0.55, 0.88
+);
+composer.addPass(bloomPass);
+
+const gradePass = new ShaderPass({
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 },
+    uEnabled: { value: 1.0 },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uTime, uEnabled;
+    varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      if (uEnabled > 0.5) {
+        vec2 d = vUv - 0.5;
+        float vig = 1.0 - dot(d, d) * 0.62;
+        c.rgb *= clamp(vig, 0.45, 1.0);
+        // Very subtle film grain
+        float g = (hash(vUv * 512.0 + fract(uTime)) - 0.5) * 0.018;
+        c.rgb += g;
+      }
+      gl_FragColor = c;
+    }
+  `,
+});
+composer.addPass(gradePass);
+const outputPass = new OutputPass();
+composer.addPass(outputPass);
+
+// PMREM Environment Generator (baked from procedural sky dome!)
+const pmrem = new THREE.PMREMGenerator(renderer);
+let envRT = null;
+function refreshIBL(skyMat) {
+  const tmpScene = new THREE.Scene();
+  const sMesh = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), skyMat);
+  tmpScene.add(sMesh);
+  if (envRT) envRT.dispose();
+  envRT = pmrem.fromScene(tmpScene, 0.04);
+  scene.environment = envRT.texture;
+  sMesh.geometry.dispose();
+}
+
+// Active Resource Handles for clean GPU Disposal on Regenerate
+let texBundle = null, dragon = null, env = null, fireSys = null, animator = null;
+let spriteTex = generateParticleSprite(501);
+const audio = new DragonAudio();
+
+// Dedicated Breakdown Materials
+const dbgMaterials = {
+  wire: new THREE.MeshBasicMaterial({ color: '#8ab4ff', wireframe: true, side: THREE.DoubleSide }),
+  weights: new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    vertexShader: `
+      #include <skinning_pars_vertex>
+      varying vec3 vWCol;
+      void main() {
+        #include <begin_vertex>
+        #include <skinbase_vertex>
+        #include <skinning_vertex>
+        // Hue-like deterministic palette from dominant skin bone index!
+        float idx = skinIndex.x * 0.6180339;
+        vWCol = 0.5 + 0.5 * cos(6.28318 * (idx + vec3(0.0, 0.33, 0.67)));
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
+      }
+    `,
+    fragmentShader: `varying vec3 vWCol; void main() { gl_FragColor = vec4(vWCol, 1.0); }`,
+  }),
+};
+let tempDbgMats = [];
+function clearTempDbgMats() {
+  for (const dm of tempDbgMats) dm.dispose();
+  tempDbgMats = [];
+}
+
+function disposeTexSet(set) {
+  if (!set) return;
+  for (const k of Object.keys(set)) {
+    const sub = set[k];
+    if (sub && typeof sub === 'object') {
+      for (const tk of Object.keys(sub)) {
+        if (sub[tk] && sub[tk].dispose) sub[tk].dispose();
+      }
+    }
+  }
+}
+
+function disposeDragonAndEnv() {
+  clearTempDbgMats();
+  if (dragon) {
+    scene.remove(dragon.heroGroup);
+    for (const m of dragon.meshes) m.geometry.dispose();
+    dragon.bodyMat.dispose(); dragon.scuteMat.dispose(); dragon.keratinMat.dispose();
+    dragon.gumMat.dispose(); dragon.wingMat.dispose(); dragon.eyeMat.dispose();
+    dragon.skelHelper.dispose();
+    dragon = null;
+  }
+  if (env) {
+    scene.remove(env.envGroup);
+    env.envGroup.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) o.material.dispose();
+    });
+    env = null;
+  }
+  if (fireSys) { fireSys.dispose(); fireSys = null; }
+  if (texBundle) { disposeTexSet(texBundle); texBundle = null; }
+}
+
+function rebuildAll() {
+  disposeDragonAndEnv();
+  const pal = PALETTES[state.genome.palette] || PALETTES.obsidian;
+  const q = QUALITY_PRESETS[state.quality];
+  const lp = LIGHTING_PRESETS[state.lighting];
+
+  texBundle = {
+    scale: generateScalePBR(pal, state.genome.wear, state.genome.seed, q.texScale),
+    scute: generateScutePBR(pal, state.genome.seed + 11, q.texScale),
+    wing: generateWingPBR(pal, state.genome.seed + 23, q.texScale),
+    keratin: generateKeratinPBR(pal, state.genome.seed + 37, q.texScale),
+    rock: generateRockPBR(pal, state.genome.seed + 53, q.texScale),
+  };
+
+  dragon = buildDragonRig(state.genome, texBundle, q);
+  scene.add(dragon.heroGroup);
+
+  env = buildEnvironment(scene, texBundle, pal, lp, state.genome.seed);
+  fireSys = buildFireSystem(scene, spriteTex, q.embers, state.genome.seed);
+  fireSys.setColors(pal);
+  animator = new DragonAnimator(dragon, audio);
+
+  applyLightingPreset(state.lighting);
+  applyViewMode(state.viewMode);
+  document.getElementById('st-bones').textContent = String(dragon.boneCount);
+  document.getElementById('st-tris').textContent = (dragon.triCount / 1000).toFixed(1) + 'k';
+}
+
+function applyLightingPreset(id) {
+  state.lighting = id;
+  const lp = LIGHTING_PRESETS[id];
+  if (env) {
+    env.skyMat.uniforms.uTop.value.set(lp.skyTop);
+    env.skyMat.uniforms.uMid.value.set(lp.skyMid);
+    env.skyMat.uniforms.uHor.value.set(lp.skyHorizon);
+    env.skyMat.uniforms.uMoonDir.value.copy(lp.moonDir);
+    env.skyMat.uniforms.uMoonCol.value.set(lp.moonColor);
+    env.skyMat.uniforms.uMoonGlow.value.set(lp.moonGlow);
+    env.skyMat.uniforms.uMoonDisc.value = lp.moonDisc;
+    env.skyMat.uniforms.uStarAlpha.value = lp.starAlpha;
+    env.mtnMat.color.set(lp.skyMid).multiplyScalar(0.52);
+    env.mtn2Mat.color.set(lp.skyTop).lerp(new THREE.Color(lp.fogColor), 0.35);
+    refreshIBL(env.skyMat);
+  }
+  keyLight.color.set(lp.keyColor);
+  keyLight.intensity = lp.keyInt;
+  keyLight.position.copy(lp.moonDir).multiplyScalar(28);
+  rimLight.color.set(lp.rimColor);
+  rimLight.intensity = lp.rimInt;
+  frontFill.color.set(lp.fillColor);
+  frontFill.intensity = lp.fillInt;
+  hemiLight.color.set(lp.hemiSky);
+  hemiLight.groundColor.set(lp.hemiGround);
+  hemiLight.intensity = lp.hemiInt;
+  fog.color.set(lp.fogColor);
+  fog.density = lp.fogDensity;
+  renderer.toneMappingExposure = lp.exposure;
+  if (dragon) {
+    dragon.fireUniforms.uKeyLightDir.value.copy(lp.moonDir);
+    dragon.fireUniforms.uKeyLightColor.value.set(lp.keyColor);
+    dragon.eyeMat.uniforms.uLightDir.value.copy(lp.moonDir);
+  }
+}
+
+function applyQualityPreset(id) {
+  state.quality = id;
+  const q = QUALITY_PRESETS[id];
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr));
+  keyLight.shadow.mapSize.set(q.shadow, q.shadow);
+  if (keyLight.shadow.map) { keyLight.shadow.map.dispose(); keyLight.shadow.map = null; }
+  bloomPass.setSize(window.innerWidth * q.bloomScale, window.innerHeight * q.bloomScale);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  rebuildAll();
+}
+
+function applyViewMode(mode) {
+  state.viewMode = mode;
+  if (!dragon) return;
+  dragon.skelHelper.visible = (mode === 'skel');
+  dragon.meshes.forEach((m, idx) => {
+    const om = dragon.origMats[idx];
+    if (mode === 'beauty' || mode === 'skel') {
+      m.material = om;
+      m.material.wireframe = false;
+    } else if (mode === 'wire') {
+      m.material = dbgMaterials.wire;
+    } else if (mode === 'weights') {
+      m.material = dbgMaterials.weights;
+    } else if (mode === 'albedo') {
+      m.material = new THREE.MeshBasicMaterial({ map: om.map || null, color: om.map ? 0xffffff : om.color, side: om.side });
+    } else if (mode === 'normal') {
+      m.material = new THREE.MeshBasicMaterial({ map: om.normalMap || null, color: om.normalMap ? 0xffffff : '#8080ff', side: om.side });
+    } else if (mode === 'rough') {
+      m.material = new THREE.MeshBasicMaterial({ map: om.roughnessMap || null, color: om.roughnessMap ? 0xffffff : '#999999', side: om.side });
+    } else if (mode === 'ao') {
+      m.material = new THREE.MeshBasicMaterial({ map: om.aoMap || null, color: om.aoMap ? 0xffffff : '#cccccc', side: om.side });
+    }
+  });
+}
+
+// ============================================================================
+// 12. Cinematic Camera Director (yields cleanly to OrbitControls!)
+// ============================================================================
+const TOUR_SHOTS = [
+  { pos: [11.2, 5.1, 13.6], target: [0.0, 2.7, 0.2], dur: 8.0 },   // Iconic Hero 3/4
+  { pos: [-7.4, 3.3, 10.6], target: [0.2, 3.6, 1.8], dur: 6.5 },   // Backlit Wings & Snarl
+  { pos: [2.2, 4.9, 6.2], target: [0.0, 4.45, 3.85], dur: 5.5 },   // Amber Eye & Horns Macro
+  { pos: [-11.5, 6.8, -8.5], target: [0.0, 2.9, 0.6], dur: 6.5 },  // Dramatic Backlit Rim Silhouette
+  { pos: [8.8, 2.2, 5.8], target: [0.0, 2.3, 0.6], dur: 6.0 },     // Low Scale & Scutes Hero
+];
+let tourIdx = 0, tourTimer = 0, userIdleTimer = 0;
+let lastPointerDown = false;
+controls.addEventListener('start', () => { userIdleTimer = 0; lastPointerDown = true; });
+controls.addEventListener('end', () => { lastPointerDown = false; });
+
+function updateCameraDirector(dt) {
+  if (!state.autoTour || lastPointerDown) return;
+  userIdleTimer += dt;
+  if (userIdleTimer < 6.5) return; // Yield smoothly after any user orbit/zoom!
+  tourTimer += dt;
+  const cur = TOUR_SHOTS[tourIdx];
+  if (tourTimer > cur.dur) {
+    tourTimer = 0;
+    tourIdx = (tourIdx + 1) % TOUR_SHOTS.length;
+  }
+  const shot = TOUR_SHOTS[tourIdx];
+  const yOff = state.animMode === 'flight' ? 3.5 : 0;
+  camera.position.x = damp(camera.position.x, shot.pos[0], 0.9, dt);
+  camera.position.y = damp(camera.position.y, shot.pos[1] + yOff, 0.9, dt);
+  camera.position.z = damp(camera.position.z, shot.pos[2], 0.9, dt);
+  controls.target.x = damp(controls.target.x, shot.target[0], 1.2, dt);
+  controls.target.y = damp(controls.target.y, shot.target[1] + yOff, 1.2, dt);
+  controls.target.z = damp(controls.target.z, shot.target[2], 1.2, dt);
+}
+
+// ============================================================================
+// 13. UI Wiring & Keyboard Shortcuts
+// ============================================================================
+function setAnimMode(m) {
+  state.animMode = m;
+  document.querySelectorAll('#action-bar .pill[data-state]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.state === m);
+  });
+  if (m === 'roar' && animator) animator.triggerRoar();
+}
+
+function buildMorphSliders() {
+  const host = document.getElementById('morph-sliders');
+  const defs = [
+    { key: 'neckLength', label: 'Neck', min: 0.72, max: 1.38, step: 0.02 },
+    { key: 'tailLength', label: 'Tail', min: 0.65, max: 1.45, step: 0.02 },
+    { key: 'wingspan', label: 'Wingspan', min: 0.75, max: 1.35, step: 0.02 },
+    { key: 'bulk', label: 'Bulk', min: 0.78, max: 1.28, step: 0.02 },
+    { key: 'hornCount', label: 'Horns', min: 1, max: 3, step: 1 },
+    { key: 'hornCurvature', label: 'Horn Curve', min: 0.6, max: 1.45, step: 0.05 },
+    { key: 'spineHeight', label: 'Spines', min: 0.45, max: 1.55, step: 0.05 },
+    { key: 'wear', label: 'Wear/Scars', min: 0.0, max: 1.0, step: 0.05 },
+  ];
+  host.innerHTML = '';
+  for (const df of defs) {
+    const row = document.createElement('div');
+    row.className = 'slider-row';
+    const lab = document.createElement('span'); lab.textContent = df.label;
+    const inp = document.createElement('input');
+    inp.type = 'range'; inp.min = df.min; inp.max = df.max; inp.step = df.step; inp.value = state.genome[df.key];
+    const val = document.createElement('span'); val.className = 'val'; val.textContent = String(state.genome[df.key]);
+    inp.addEventListener('input', () => {
+      state.genome[df.key] = parseFloat(inp.value);
+      val.textContent = df.step === 1 ? inp.value : parseFloat(inp.value).toFixed(2);
+    });
+    inp.addEventListener('change', () => rebuildAll());
+    row.append(lab, inp, val);
+    host.appendChild(row);
+  }
+}
+
+function buildButtonGroups() {
+  // Palettes
+  const pHost = document.getElementById('palette-btns');
+  Object.keys(PALETTES).forEach((id) => {
+    const b = document.createElement('button');
+    b.className = 'btn' + (id === state.genome.palette ? ' active' : '');
+    b.textContent = PALETTES[id].label.split(' ')[0];
+    b.title = PALETTES[id].label;
+    b.onclick = () => {
+      state.genome.palette = id;
+      pHost.querySelectorAll('.btn').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      rebuildAll();
+    };
+    pHost.appendChild(b);
+  });
+
+  // Lighting
+  const lHost = document.getElementById('lighting-btns');
+  Object.keys(LIGHTING_PRESETS).forEach((id) => {
+    const b = document.createElement('button');
+    b.className = 'btn' + (id === state.lighting ? ' active' : '');
+    b.textContent = LIGHTING_PRESETS[id].label;
+    b.onclick = () => {
+      lHost.querySelectorAll('.btn').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      applyLightingPreset(id);
+    };
+    lHost.appendChild(b);
+  });
+
+  // Breakdown View Modes
+  const vHost = document.getElementById('view-btns');
+  VIEW_MODES.forEach((vm) => {
+    const b = document.createElement('button');
+    b.className = 'btn' + (vm === state.viewMode ? ' active' : '');
+    b.textContent = VIEW_LABELS[vm];
+    b.onclick = () => {
+      vHost.querySelectorAll('.btn').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      applyViewMode(vm);
+    };
+    vHost.appendChild(b);
+  });
+
+  // Quality Presets
+  const qHost = document.getElementById('quality-btns');
+  Object.keys(QUALITY_PRESETS).forEach((qid) => {
+    const b = document.createElement('button');
+    b.className = 'btn' + (qid === state.quality ? ' active' : '');
+    b.textContent = QUALITY_PRESETS[qid].label;
+    b.onclick = () => {
+      qHost.querySelectorAll('.btn').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      applyQualityPreset(qid);
+    };
+    qHost.appendChild(b);
+  });
+}
+
+document.querySelectorAll('#action-bar .pill[data-state]').forEach((b) => {
+  b.addEventListener('click', () => setAnimMode(b.dataset.state));
+});
+document.getElementById('btn-regen').addEventListener('click', () => {
+  state.genome.seed = Math.max(1, parseInt(document.getElementById('seed-input').value, 10) || 1847);
+  rebuildAll();
+});
+document.getElementById('btn-rand').addEventListener('click', () => {
+  const rng = mulberry32((performance.now() * 1000) | 0 ^ (state.genome.seed * 1664525));
+  const next = Math.floor(rng() * 999900) + 10;
+  state.genome.seed = next;
+  document.getElementById('seed-input').value = String(next);
+  rebuildAll();
+});
+document.getElementById('chk-bloom').addEventListener('change', (e) => { state.bloom = e.target.checked; bloomPass.enabled = state.bloom; });
+document.getElementById('chk-grade').addEventListener('change', (e) => { state.grade = e.target.checked; gradePass.uniforms.uEnabled.value = state.grade ? 1 : 0; });
+document.getElementById('chk-tour').addEventListener('change', (e) => { state.autoTour = e.target.checked; userIdleTimer = 10; });
+document.getElementById('chk-gaze').addEventListener('change', (e) => { state.headGaze = e.target.checked; });
+document.getElementById('btn-audio').addEventListener('click', (e) => {
+  const on = audio.toggle();
+  e.target.classList.toggle('active', on);
+});
+document.getElementById('btn-cam-reset').addEventListener('click', () => {
+  camera.position.set(11.8, 5.2, 13.8);
+  controls.target.set(0, 2.75, 0.35);
+  userIdleTimer = 0;
+});
+document.getElementById('panel-close').addEventListener('click', () => document.getElementById('panel').classList.add('collapsed'));
+document.getElementById('reopen-btn').addEventListener('click', () => document.getElementById('panel').classList.remove('collapsed'));
+document.getElementById('btn-hide').addEventListener('click', () => document.body.classList.toggle('hud-hidden'));
+
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === '1') setAnimMode('idle');
+  else if (e.key === '2') setAnimMode('walk');
+  else if (e.key === '3') setAnimMode('flight');
+  else if (e.key === '4') setAnimMode('roar');
+  else if (e.code === 'Space') { e.preventDefault(); setAnimMode(state.animMode === 'roar' ? 'idle' : 'roar'); }
+  else if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hud-hidden');
+});
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  const q = QUALITY_PRESETS[state.quality];
+  bloomPass.setSize(w * q.bloomScale, h * q.bloomScale);
+});
+
+let isVisible = true;
+document.addEventListener('visibilitychange', () => { isVisible = !document.hidden; });
+
+// ============================================================================
+// 14. Main Render Loop
+// ============================================================================
+buildMorphSliders();
+buildButtonGroups();
+rebuildAll();
+
+// Expose read-only diagnostics on window for automated inspection
+window.__dragonDemo = {
+  getBoneCount: () => (dragon ? dragon.boneCount : 0),
+  getTriCount: () => (dragon ? dragon.triCount : 0),
+  setAnimMode,
+  applyViewMode,
+  applyLightingPreset,
+};
+
+document.getElementById('loading').classList.add('done');
+
+let lastT = performance.now();
+let fpsFrames = 0, fpsAcc = 0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  if (!isVisible) { lastT = now; return; }
+  const dt = Math.min((now - lastT) * 0.001, 0.05);
+  lastT = now;
+
+  if (animator && dragon && env && fireSys) {
+    animator.update(dt, state.animMode, camera, state.headGaze);
+    env.skyMat.uniforms.uTime.value = animator.t;
+    gradePass.uniforms.uTime.value = animator.t;
+    fireSys.update(dt, animator.mouthWorld, animator.mouthDir, animator.breathInt, animator.nostrilInt, animator.t);
+    dragon.fireUniforms.uFireLightInt.value = fireSys.fireLight.intensity;
+  }
+
+  updateCameraDirector(dt);
+  controls.update();
+  composer.render();
+
+  fpsFrames++; fpsAcc += dt;
+  if (fpsAcc >= 0.45) {
+    document.getElementById('st-fps').textContent = String(Math.round(fpsFrames / fpsAcc));
+    document.getElementById('st-calls').textContent = String(renderer.info.render.calls);
+    fpsFrames = 0; fpsAcc = 0;
+  }
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

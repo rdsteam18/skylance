@@ -204,6 +204,7 @@ export function buildHeroTrees(scene, { mobile = false, animatedNormals = null }
     if (abs(x - road(z)) < 8.5) return false
     if (abs(x + 220) < 96 && abs(z + 30) < 96) return false
     if (abs(x + 220) < 74 && abs(z + 220) < 78) return false
+    if (hypot(x + 435, z + 135) < 106) return false
     if (hypot(x + 85, z + 305) < 28) return false
     for (let i = 0; i < railPts.length; i++) {
       if (hypot(x - railPts[i].x, z - railPts[i].z) < 6.5) return false

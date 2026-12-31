@@ -52,7 +52,7 @@ const REGION_LABELS = [
   { label: 'AETHERWIND MILL', x: -72, z: -155, prio: 1 },
   { label: 'TIDEWATCH HARBOR', x: 68, z: -104, prio: 1 },
   { label: 'RABITUZA CITADEL', x: -85, z: -330, prio: 1 },
-  { label: 'ASHFALL VALLEY ☠', x: -380, z: -140, prio: 1 },
+  { label: 'ASHFALL VALLEY ☠', x: -435, z: -135, prio: 1 },
   { label: 'FRONTIER KEEP', x: -320, z: 66, prio: 1 },
   { label: 'ANCIENT RUINS', x: -27, z: -395, prio: 1 },
   // Priority 2: scenic & route regions (hidden when zoomed far out to avoid clutter)
@@ -76,7 +76,7 @@ const QUICK_FOCUS_TARGETS = [
   { id: 'aetherwind', label: 'Aetherwind', x: -72, z: -142, zoom: 2.25, accent: gold },
   { id: 'tidewatch', label: 'Tidewatch', x: 78, z: -90, zoom: 2.2, accent: '#7ce8ff' },
   { id: 'rabituza', label: 'Rabituza', x: -85, z: -312, zoom: 2.3, accent: '#e084ff' },
-  { id: 'ashfall', label: 'Ashfall', x: -380, z: -140, zoom: 2.0, accent: '#ff7060' },
+  { id: 'ashfall', label: 'Ashfall', x: -435, z: -135, zoom: 2.0, accent: '#ff7060' },
 ]
 const markers = Object.fromEntries(
   Object.keys(types).map((k) => {

@@ -100,6 +100,12 @@ export function ground(x, z) {
   // Castle Stage 1 plateau (-220, -220) + dungeon escape tunnel exit (-300, -180)
   h = lerp(h, 2, rectBlend(x, z, -220, -220, 72, 75, 26))
   h = lerp(h, 2, rectBlend(x, z, -300, -180, 10, 10, 14))
+  // Huge open Ashfall Maidan battlefield (-435, -135, 184x184m flat at y=2.0m)
+  h = lerp(h, 2, rectBlend(x, z, -435, -135, 92, 92, 32))
+  // Gentle approach trail between dungeon tunnel exit (-300, -180) and Maidan east gate (-345, -135)
+  const ashT = clamp(((x + 300) * -45 + (z + 180) * 45) / 4050, 0, 1)
+  const ashD = hypot(x + 300 + 45 * ashT, z + 180 - 45 * ashT)
+  h = lerp(h, 2, 1 - smoothstep(ashD, 7, 18))
   // Carve recessed moat channel around castle outer walls so moat water is visible
   const moat =
     rectBlend(x, z, -220, -220, 62, 67, 2.2) * (1 - rectBlend(x, z, -220, -220, 53.5, 58.5, 1.5))
@@ -174,7 +180,9 @@ export function landscape(scene, obstacles, optimizer) {
         A.set(0x8b9f46).lerp(B.set(0xe2ac38), clamp(noise(X * 3, Z * 3) + 0.56, 0, 1))
         if (y < -0.5) A.set(0xd0b77b)
         A.lerp(B.set(0x84766a), smoothstep(slope, 0.45, 1.25))
-        A.lerp(B.set(0xe1ae6c), 1 - smoothstep(min(a * 1.8, l) + n * 1.6, 3.25, 5.4))
+        const ashT = clamp(((X + 300) * -45 + (Z + 180) * 45) / 4050, 0, 1)
+        const ashTrail = hypot(X + 300 + 45 * ashT, Z + 180 - 45 * ashT)
+        A.lerp(B.set(0xe1ae6c), 1 - smoothstep(min(a * 1.8, l, ashTrail) + n * 1.6, 3.25, 5.4))
         A.multiplyScalar(0.96 + 0.24 * n)
         colors.push(A.r, A.g, A.b)
       }
