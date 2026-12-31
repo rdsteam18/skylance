@@ -29,14 +29,14 @@ export class StaticColliderGrid {
     return this.add(new T.Box3(new T.Vector3(x-X,y,z-Z),new T.Vector3(x+X,y+h,z+Z)),radius,angle,w,d)
   }
   round(x,y,z,r,h){return this.box(x,y,z,r*2,h,r*2,0,r)}
-  resolve(p,r=.42,h=2.18){
+  resolve(p,r=.38,h=2.18,maxStep=0.58){
     for(let pass=0;pass<3;pass++){
       const list=this.cells.get(key(cell(p.x),cell(p.z)))
       if(!list)return p
       let changed=false
       for(const {box,radius,c,s,width,depth} of list){
         const a=box.min,b=box.max
-        if(p.y+.08>=b.y || p.y+h<=a.y || p.x+r<=a.x || p.x-r>=b.x || p.z+r<=a.z || p.z-r>=b.z)continue
+        if(p.y+maxStep>=b.y || p.y+h<=a.y || p.x+r<=a.x || p.x-r>=b.x || p.z+r<=a.z || p.z-r>=b.z)continue
         const dx=p.x-(a.x+b.x)/2,dz=p.z-(a.z+b.z)/2
         const x=dx*c-dz*s,z=dx*s+dz*c
         const X=(width||b.x-a.x)/2,Z=(depth||b.z-a.z)/2
@@ -56,13 +56,13 @@ export class StaticColliderGrid {
     }
     return p
   }
-  move(from,to,r=.42,h=2.18){
+  move(from,to,r=.38,h=2.18,maxStep=0.58){
     const dx=to.x-from.x,dz=to.z-from.z
     const steps=Math.max(3,Math.ceil(Math.hypot(dx,dz)/r))
     to.x=from.x;to.z=from.z
     for(let i=0;i<steps;i++){
       to.x+=dx/steps;to.z+=dz/steps
-      this.resolve(to,r,h)
+      this.resolve(to,r,h,maxStep)
     }
     return to
   }
@@ -87,7 +87,7 @@ export class StaticColliderGrid {
   }
   height(x,z,feet){
     if(!this.bvh)return -Infinity
-    this.ray.origin.set(x,feet+.53,z)
+    this.ray.origin.set(x,feet+.58,z)
     return this.bvh.raycastFirst(this.ray,T.DoubleSide)?.point.y ?? -Infinity
   }
 }

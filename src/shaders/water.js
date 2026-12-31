@@ -105,13 +105,18 @@ export function ocean(scene) {
   #include <colorspace_fragment>
  }`,
       })
+  if (mat) {
+    mat.polygonOffset = true
+    mat.polygonOffsetFactor = -1
+    mat.polygonOffsetUnits = -1
+  }
   const plane = shape(scene, g, mat, 180, -1.65, -120)
   plane.renderOrder = 5
   plane.castShadow = plane.receiveShadow = false
   let rippleTick = 0
+  let planarReflectEnabled = false
   const updateWater = (renderer, cam, pos, quality) => {
     wake.copy(pos)
-    // Disturb ping-pong ripple buffer near shoreline/wake
     rippleTick++
     if (rippleTick % 2 === 0) {
       if (pos.y < -0.2 || pos.x > 60) {
@@ -122,9 +127,20 @@ export function ocean(scene) {
       ripples.step()
     }
     if (tslMode || !rt) return
-    const on = quality === 3 && (cam.position.x > 44 || Math.abs(cam.position.z + 280) < 65)
-    mat.uniforms.reflectOn.value = on
-    if (!on) return
+    // Disabled by default to eliminate double-scene rendering bottleneck & screen blinking;
+    // analytical sky HDRI + Schlick Fresnel gives crisp, flicker-free water reflections.
+    const on =
+      planarReflectEnabled &&
+      quality === 3 &&
+      rippleTick % 3 === 0 &&
+      (cam.position.x > 44 || Math.abs(cam.position.z + 280) < 65)
+    if (!on) {
+      mat.uniforms.reflectOn.value = false
+      return
+    }
+    const prevTarget = renderer.getRenderTarget()
+    const prevAutoClear = renderer.autoClear
+    mat.uniforms.reflectOn.value = true
     mirror.copy(cam)
     mirror.position.y = -3.3 - cam.position.y
     mirror.up.set(0, -1, 0)
@@ -132,14 +148,19 @@ export function ocean(scene) {
     _tmpDir.y *= -1
     mirror.lookAt(mirror.position.x + _tmpDir.x, mirror.position.y + _tmpDir.y, mirror.position.z + _tmpDir.z)
     plane.visible = false
+    renderer.autoClear = true
     renderer.setRenderTarget(rt)
     renderer.render(scene, mirror)
-    renderer.setRenderTarget(null)
+    renderer.setRenderTarget(prevTarget)
+    renderer.autoClear = prevAutoClear
     plane.visible = true
     proj.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
   }
   updateWater.setNormals = (tex) => {
     if (tex && mat.uniforms?.rippleTex) mat.uniforms.rippleTex.value = tex
+  }
+  updateWater.setPlanarReflection = (enabled) => {
+    planarReflectEnabled = !!enabled
   }
   return updateWater
 }

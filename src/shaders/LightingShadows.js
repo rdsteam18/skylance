@@ -8,7 +8,7 @@ const _snapped = new T.Vector3()
  * and tier-appropriate resolution (1024 / 2048 / 4096).
  */
 export function configureSunShadows(light, tier = 1) {
-  const res = [0, 1024, 2048, 4096][Math.max(0, Math.min(3, tier))]
+  const res = [0, 1024, 2048, 2048][Math.max(0, Math.min(3, tier))]
   light.castShadow = res > 0
   light.shadow.bias = -0.0004
   light.shadow.normalBias = 0.025

@@ -655,7 +655,15 @@ async function main() {
     decals.update(dt)
     water(renderer, camera, game.pos, tier)
     settings.isMobile = !!game.graphics.isMobile
-    if (renderer.shadowMap.enabled && frameCount % 3 === 0) renderer.shadowMap.needsUpdate = true
+    if (renderer.shadowMap.enabled && frameCount % 3 === 0) {
+      const sdx = game.pos.x - (game._lastShadowX ?? 1e9)
+      const sdz = game.pos.z - (game._lastShadowZ ?? 1e9)
+      if (sdx * sdx + sdz * sdz > 1.0) {
+        game._lastShadowX = game.pos.x
+        game._lastShadowZ = game.pos.z
+        renderer.shadowMap.needsUpdate = true
+      }
+    }
     composite(scene, camera, tier, settings, Math.abs(game.a.speed))
     const calls = renderer.info.render.calls
     const snap = governor.sample(now, { paused: game.paused, renderer })

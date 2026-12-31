@@ -193,10 +193,13 @@ export function post(renderer, scene) {
       rt.setSize(width, height)
       hasPrev = false
     }
+    const prevTarget = renderer.getRenderTarget()
+    const prevAutoClear = renderer.autoClear
     u.texel.set(1 / width, 1 / height)
+    renderer.autoClear = true
     renderer.setRenderTarget(rt)
     renderer.render(s, cam)
-    renderer.setRenderTarget(null)
+    renderer.setRenderTarget(prevTarget)
     _sunNDC.copy(cam.position).addScaledVector(sunDir.value, 100).project(cam)
     u.sun.set(_sunNDC.z > 1 ? -5 : _sunNDC.x * 0.5 + 0.5, _sunNDC.y * 0.5 + 0.5)
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
@@ -206,9 +209,10 @@ export function post(renderer, scene) {
     uniforms.blur.value = blurAmt
     uniforms.bloom.value = !!settings.bloom
     uniforms.ao.value = !!settings.ao
-    uniforms.rays.value = quality === 3 ? 32 : 12
-    uniforms.reflectWet.value = quality === 3 ? rain.value : 0
+    uniforms.rays.value = quality === 3 ? 16 : 8
+    uniforms.reflectWet.value = settings.ssr && quality === 3 ? rain.value : 0
     quad.render(renderer)
+    renderer.autoClear = prevAutoClear
     u.previous.copy(vp)
     hasPrev = true
   }

@@ -52,8 +52,8 @@ export function graphics(scene,renderer,game,hardware,sky,land,maxAnisotropy=8){
   camera.updateProjectionMatrix()
   const isMobile=!!hardware?.mobile||isMobileUA||Math.min(w,h)<=600
   status.isMobile=isMobile
-  // Crisp mobile cap 1.35x (floor 1.15x); Desktop capped cleanly at 2x
-  const maxDpr=Math.min(devicePixelRatio||1,isMobile?1.35:2)
+  // Crisp mobile cap 1.35x (floor 1.15x); Desktop capped cleanly at 1.5x (no 4K lag)
+  const maxDpr=Math.min(devicePixelRatio||1,isMobile?1.35:1.5)
   status.pixelRatioCap=maxDpr
   drs.minRatio=isMobile?1.15:0.7
   drs.configure(profile,w,h,maxDpr)

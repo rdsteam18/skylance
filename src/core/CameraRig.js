@@ -82,7 +82,7 @@ function safeMinClearY(x, z) {
 }
 
 export class CameraRig {
-  camera = new T.PerspectiveCamera(55, 1, 0.065, 768)
+  camera = new T.PerspectiveCamera(55, 1, 0.35, 850)
   yaw = 0
   pitch = 0.126
   distance = 6.32
@@ -219,8 +219,11 @@ export class CameraRig {
     c.lookAt(this._lookTarget)
     if (free) c.rotateZ(i.roll)
     const freeFov = Number.isFinite(settings?.fov) ? settings.fov : 55
-    c.fov = damp(c.fov, free ? freeFov : 55 + min(15, speed * 0.62), 9, dt)
-    c.updateProjectionMatrix()
+    const nextFov = damp(c.fov, free ? freeFov : 55 + min(15, speed * 0.62), 9, dt)
+    if (Math.abs(nextFov - c.fov) > 0.001) {
+      c.fov = nextFov
+      c.updateProjectionMatrix()
+    }
     c.updateMatrixWorld()
   }
 }

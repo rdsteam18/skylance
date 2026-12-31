@@ -208,6 +208,9 @@ export function landscape(scene, obstacles, optimizer) {
     }
   const highway = surface('road', 0x575260),
     line = standard(0xffdda1)
+  highway.polygonOffset = line.polygonOffset = true
+  highway.polygonOffsetFactor = line.polygonOffsetFactor = -1
+  highway.polygonOffsetUnits = line.polygonOffsetUnits = -1
   for (let [offset, width, mat] of [
     [0, 9, highway],
     [-4.05, 0.13, line],

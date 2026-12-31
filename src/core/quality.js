@@ -2,7 +2,7 @@ export const presets = [
  {name:'Potato',texture:128,grass:2000,trees:.05,radius:34,far:160,fog:.015,shadow:0,ratio:.9,budget:650000},
  {name:'Fast',texture:256,grass:2500,trees:.10,radius:38,far:185,fog:.012,shadow:0,ratio:1.35,budget:1400000},
  {name:'Medium',texture:512,grass:28000,trees:.6,radius:88,far:345,fog:.008,shadow:2048,ratio:1.25,budget:2050000},
- {name:'Ultra',texture:1024,grass:52000,trees:1,radius:145,far:768,fog:.0068,shadow:4096,ratio:1.75,budget:4200000}
+ {name:'Ultra',texture:1024,grass:52000,trees:1,radius:145,far:768,fog:.0068,shadow:2048,ratio:1.5,budget:4200000}
 ]
 export function detectHardware({gpu='',cores,memory,mobile,shortSide,floatTargets=true}){
  const lowMemory=Number.isFinite(memory)&&memory>0&&memory<=4

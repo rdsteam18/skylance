@@ -503,7 +503,7 @@ kbd {
   font-size: 13px;
 }
 #dialog {
-  bottom: 88px;
+  bottom: 92px;
   left: 50%;
   transform: translateX(-50%);
   width: min(42vw, 610px);
@@ -581,7 +581,7 @@ kbd {
 #dialogShow {
   position: fixed;
   left: 50%;
-  bottom: 24px;
+  bottom: 88px;
   transform: translateX(-50%);
   z-index: 22;
   min-height: 36px;
@@ -1495,6 +1495,7 @@ body.mobile-hud #quest,
 body.mobile-hud #compass,
 body.mobile-hud #clock,
 body.mobile-hud #radar,
+body.mobile-hud #location,
 body.mobile-hud #weaponBar,
 body.mobile-hud #skills,
 body.mobile-hud #mobile,
@@ -1533,6 +1534,19 @@ body.mobile-hud #stick {
   cursor: pointer;
   pointer-events: auto;
   z-index: 26;
+}
+/* Keep Gold & Camera Mode cleanly to the LEFT of the mobile clock/menu/minimap cluster */
+body.mobile-hud #gold {
+  top: max(10px, env(safe-area-inset-top, 0px));
+  right: calc(max(10px, env(safe-area-inset-right, 0px)) + 168px);
+  font-size: 12px;
+  padding: 5px 9px;
+}
+body.mobile-hud #camMode {
+  top: calc(max(10px, env(safe-area-inset-top, 0px)) + 30px);
+  right: calc(max(10px, env(safe-area-inset-right, 0px)) + 168px);
+  font-size: 11px;
+  padding: 4px 8px;
 }
 #jailBar {
   position: fixed;
@@ -1581,14 +1595,14 @@ body.mobile-hud #stick {
 }
 @media (max-height: 540px), (max-width: 900px) {
   #dialog {
-    bottom: 78px;
+    bottom: 88px;
     min-height: 62px;
   }
   #dialogShow {
-    bottom: max(12px, env(safe-area-inset-bottom));
+    bottom: max(84px, calc(env(safe-area-inset-bottom, 0px) + 80px));
   }
   #jailBar {
-    bottom: max(108px, calc(env(safe-area-inset-bottom) + 100px));
+    bottom: max(118px, calc(env(safe-area-inset-bottom, 0px) + 110px));
     max-width: min(62vw, 460px);
     padding: 8px 12px;
   }
@@ -1602,22 +1616,28 @@ body.mobile-hud #stick {
     font-size: 11.5px;
   }
 }
-/* MobileHUD Emul dialogue & jail bar positioning (landscape 844x390 & portrait 390x844) */
+/* MobileHUD Emul dialogue & jail bar — cleanly ABOVE .sk-hotbar (bottom 14..78px) */
 body.mobile-hud #dialog {
-  bottom: max(10px, env(safe-area-inset-bottom));
+  bottom: max(84px, calc(env(safe-area-inset-bottom, 0px) + 80px));
   width: min(44vw, 390px);
-  min-height: 56px;
-  padding: 7px 40px 8px 46px;
+  min-height: 54px;
+  padding: 7px 38px 8px 56px;
   z-index: 22;
 }
+body.mobile-hud #dialog .portrait {
+  left: 6px;
+  bottom: 5px;
+  width: 44px;
+  height: 44px;
+}
 body.mobile-hud #dialogShow {
-  bottom: max(12px, env(safe-area-inset-bottom));
+  bottom: max(84px, calc(env(safe-area-inset-bottom, 0px) + 80px));
   z-index: 22;
   min-height: 36px;
 }
 @media (orientation: landscape) and (max-height: 540px) {
   body.mobile-hud #jailBar {
-    bottom: max(90px, calc(env(safe-area-inset-bottom) + 84px));
+    bottom: max(152px, calc(env(safe-area-inset-bottom, 0px) + 144px));
     max-width: min(56vw, 440px);
   }
 }
