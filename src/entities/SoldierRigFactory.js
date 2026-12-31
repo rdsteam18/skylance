@@ -1206,6 +1206,19 @@ export function createSoldierRig(archetype = 'watchman', { envMap = null } = {})
 
       capeLift = 0.12;
       capeWave = 0.06;
+    } else if (mode === 'shield_wall') {
+      const brace = Math.sin(time * 2.2) * 0.01;
+      bodyPivot.position.y = -0.05 + brace;
+      bodyPivot.rotation.x = 0.1;
+      armL.rotation.x = -0.95;
+      armL.rotation.y = 0.42;
+      armR.rotation.x = isPolearm ? -0.78 : -0.48;
+      armR.rotation.z = isPolearm ? 0 : -0.14;
+      legL.rotation.x = -0.28;
+      legR.rotation.x = 0.28;
+      head.rotation.x = -0.04;
+      capeLift = 0.14;
+      capeWave = 0.05;
     } else if (mode === 'salute') {
       bodyPivot.position.y = Math.sin(time * 1.8) * 0.008;
       armR.rotation.x = -1.15;
@@ -1230,6 +1243,23 @@ export function createSoldierRig(archetype = 'watchman', { envMap = null } = {})
       cape.rotation.x = capeLift + w1 * 0.45;
       if (capeSeg1) capeSeg1.rotation.x = 0.06 + w1;
       if (capeSeg2) capeSeg2.rotation.x = 0.08 + w2;
+    }
+  }
+
+  let veteran = false;
+  function setVeteran(isVet) {
+    veteran = !!isVet;
+    if (cape && cape.material?.emissive) {
+      cape.material.emissive.setHex(veteran ? 0x6b4b0a : 0x000000);
+      cape.material.emissiveIntensity = veteran ? 0.45 : 0;
+    }
+    if (head) {
+      head.traverse((n) => {
+        if (n.isMesh && n.material && 'metalness' in n.material && n.material.metalness > 0.5) {
+          n.material.emissive?.setHex?.(veteran ? 0x8a6416 : 0x000000);
+          if ('emissiveIntensity' in n.material) n.material.emissiveIntensity = veteran ? 0.3 : 0;
+        }
+      });
     }
   }
 
@@ -1260,6 +1290,7 @@ export function createSoldierRig(archetype = 'watchman', { envMap = null } = {})
     weapon,
     shield,
     setAnim,
+    setVeteran,
     dispose,
   };
 }

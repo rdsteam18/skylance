@@ -712,7 +712,7 @@ export class ArmyPatrolSystem {
       for (let i = 0; i < total; i++) {
         const s = this.soldiers[i]
         this._activeIndices[i] = i
-        if (!s.alive && !s.falling) {
+        if (s.recruited || (!s.alive && !s.falling)) {
           this._activeDists[i] = 1e12
         } else {
           const dx = s.x - pPos.x
@@ -746,6 +746,10 @@ export class ArmyPatrolSystem {
     for (let k = 0; k < total; k++) {
       const idx = this.isMobile && hasPlayer && total > this.maxActive ? this._activeIndices[k] : k
       const s = this.soldiers[idx]
+      if (s.recruited) {
+        if (s.root) s.root.visible = false
+        continue
+      }
       const isActive = k < activeLimit
 
       const pdx = hasPlayer ? pPos.x - s.x : 0

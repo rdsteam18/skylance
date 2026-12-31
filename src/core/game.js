@@ -438,7 +438,7 @@ export class Game {
       this.clean = !this.clean
       return
     }
-    if (k === 'KeyP' || k === 'KeyC') {
+    if (k === 'KeyP' || (k === 'KeyC' && !(this.dragonWar?.getSquadStats?.()?.alive > 0 && this.view === 'play'))) {
       const view = k === 'KeyP' ? 'photo' : 'drone'
       if (this.view === 'play') {
         this.cam.free.copy(this.cam.camera.position)

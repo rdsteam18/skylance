@@ -976,6 +976,7 @@ export class ArmyBuilderAndDragonWar {
       unit.plumeMat.emissiveIntensity = 0.55
     }
     if (unit.vetBadge) unit.vetBadge.visible = true
+    unit.rig?.setVeteran?.(true)
   }
 
   getNearbyRecruitable(pos) {
@@ -1728,6 +1729,7 @@ export class ArmyBuilderAndDragonWar {
       u.y = safeGroundY(u.x, u.z, u.y)
       u.root.position.set(u.x, u.y, u.z)
       u.root.rotation.y = u.yaw
+      if (this.command === 'SHIELD_WALL' && !moving && anim === 'idle') anim = 'shield_wall'
       u.rig?.setAnim?.(anim, time + u.phase)
       if (u.horseLegs) {
         const swing = moving ? Math.sin(time * 13 + u.phase) * 0.55 : 0
