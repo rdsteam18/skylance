@@ -100,6 +100,8 @@ export function createDebugDrawer({
   getChunkStats,
   setChunkViewDistance,
   setChunkBorders,
+  getOcclusionStats,
+  setOcclusionEnabled,
   parent = document.body,
 }) {
   const host = document.createElement('aside')
@@ -128,7 +130,7 @@ export function createDebugDrawer({
       .chunks { margin: 10px 0 12px; padding: 9px 10px; border-radius: 8px;
         border: 1px solid #46ede444; background: #0c1724; font-size: 12px; }
       .chunks strong { color: #46ede4; display: block; margin-bottom: 4px; }
-      .chunks .cstat { font-family: monospace; color: #e2f5ff; margin-bottom: 6px; }
+      .chunks .cstat, .chunks .ostat { font-family: monospace; color: #e2f5ff; margin-bottom: 6px; }
       .chunks input[type=range] { width: 100%; margin: 4px 0; }
       .chunks label { display: block; margin-top: 4px; }
       small { color: #ffc76a; display: block; }
@@ -144,6 +146,8 @@ export function createDebugDrawer({
           <input type="range" class="crange" min="1" max="5" step="1" value="2">
         </label>
         <label><input type="checkbox" class="cborders"> Chunk borders (F3+G)</label>
+        <div class="ostat" hidden>Occlusion: —</div>
+        <label class="olabel" hidden><input type="checkbox" class="cocc" checked> Occlusion culling</label>
       </div>
       Graphics tier
       <div class="tiers"></div>
@@ -162,8 +166,11 @@ export function createDebugDrawer({
   const chunkRange = root.querySelector('.crange')
   const chunkDistLbl = root.querySelector('.cdist')
   const chunkBorders = root.querySelector('.cborders')
+  const occStat = root.querySelector('.ostat')
+  const occLabel = root.querySelector('.olabel')
+  const occToggle = root.querySelector('.cocc')
 
-  if (getChunkStats || setChunkViewDistance || setChunkBorders) {
+  if (getChunkStats || setChunkViewDistance || setChunkBorders || getOcclusionStats || setOcclusionEnabled) {
     chunkBox.hidden = false
     chunkRange.oninput = () => {
       const v = Number(chunkRange.value)
@@ -174,6 +181,15 @@ export function createDebugDrawer({
     chunkBorders.onchange = () => {
       setChunkBorders?.(chunkBorders.checked)
       status.textContent = 'Chunk borders: ' + (chunkBorders.checked ? 'ON' : 'OFF')
+    }
+  }
+  if (getOcclusionStats || setOcclusionEnabled) {
+    occStat.hidden = false
+    occLabel.hidden = false
+    occToggle.onchange = () => {
+      setOcclusionEnabled?.(occToggle.checked)
+      status.textContent = 'Occlusion culling: ' + (occToggle.checked ? 'ON' : 'OFF')
+      refreshChunks()
     }
   }
   if (setQuality) {
@@ -223,15 +239,26 @@ export function createDebugDrawer({
     if (event.code === 'F3') f3Held = false
   }
   function refreshChunks() {
-    if (!getChunkStats) return
-    const cs = getChunkStats()
-    if (!cs) return
-    chunkStat.textContent = `(${cs.cx},${cs.cz}) · Active: ${cs.activeChunks} (R1:${cs.ring1} R2:${cs.ring2}) · Queued: ${cs.queuedChunks}`
-    if (document.activeElement !== chunkRange) {
-      chunkRange.value = String(cs.viewDistance)
-      chunkDistLbl.textContent = String(cs.viewDistance)
+    if (getChunkStats) {
+      const cs = getChunkStats()
+      if (cs) {
+        chunkStat.textContent = `(${cs.cx},${cs.cz}) · Active: ${cs.activeChunks} (R1:${cs.ring1} R2:${cs.ring2}) · Queued: ${cs.queuedChunks}`
+        if (document.activeElement !== chunkRange) {
+          chunkRange.value = String(cs.viewDistance)
+          chunkDistLbl.textContent = String(cs.viewDistance)
+        }
+        chunkBorders.checked = !!cs.showBorders
+      }
     }
-    chunkBorders.checked = !!cs.showBorders
+    if (getOcclusionStats) {
+      const os = getOcclusionStats()
+      if (os) {
+        occStat.textContent = os.enabled
+          ? `Occlusion: ${os.visible}/${os.total} vis (F:${os.frustumCulled} W:${os.wallOccluded} · ${os.ms}ms)`
+          : `Occlusion: OFF (${os.total} targets)`
+        occToggle.checked = !!os.enabled
+      }
+    }
   }
   function keydown(event) {
     const target = event.composedPath?.()[0] ?? event.target

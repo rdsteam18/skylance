@@ -12,6 +12,7 @@ import { rigBatches, setTSLMode } from './core/kit.js'
 import { createRenderer, createStudioEnvironment, precompileScene } from './core/renderer.js'
 import { InteriorZoneManager } from './world/InteriorZoneManager.js'
 import { ChunkManager } from './world/ChunkManager.js'
+import { OcclusionCullingSystem } from './world/OcclusionCullingSystem.js'
 import { AssetPreloader } from './core/AssetPreloader.js'
 import { OfficialAssetLoader } from './world/OfficialAssetLoader.js'
 import { detectHardware } from './core/quality.js'
@@ -200,6 +201,8 @@ async function main() {
     getChunkStats: () => game.chunkManager?.getStats?.() || null,
     setChunkViewDistance: (v) => game.chunkManager?.setViewDistance?.(v),
     setChunkBorders: (on) => game.chunkManager?.setShowBorders?.(on),
+    getOcclusionStats: () => game.occlusion?.getStats?.() || null,
+    setOcclusionEnabled: (on) => game.occlusion?.setEnabled?.(on),
   })
   // Minecraft-style 3-ring dynamic chunk streaming (96m chunks over 2400x2400m world)
   const chunkManager = (game.chunkManager = new ChunkManager(scene, game, {
@@ -320,6 +323,9 @@ async function main() {
     prisonSystem?.group,
     armyPatrol?.group,
   ]
+  const occlusion = (game.occlusion = new OcclusionCullingSystem())
+  occlusion.populateFromWorld(game)
+  occlusion.registerWorldTargets(game)
   // Full 10-species Wildlife + Survival + 24-slot InventoryUI (anchored cleanly to Village origin)
   const survival = (game.survival = new Survival())
   survival.load(localStorage)
@@ -664,8 +670,10 @@ async function main() {
         renderer.shadowMap.needsUpdate = true
       }
     }
+    occlusion.update(camera, game)
     composite(scene, camera, tier, settings, Math.abs(game.a.speed))
     const calls = renderer.info.render.calls
+    occlusion.restoreFrame()
     const snap = governor.sample(now, { paused: game.paused, renderer })
     const extra = snap.frameMs + 'ms · ' + Math.round(snap.triangles / 1000) + 'k tris' + (snap.heapMB ? ' · ' + snap.heapMB + 'MB' : '')
     debug.sample(now, calls, extra)
